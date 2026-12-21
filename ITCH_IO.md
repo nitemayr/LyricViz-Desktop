@@ -20,7 +20,7 @@
 
 ## 3. Before the first public upload
 - [ ] Put your name (or studio) in `LICENSE` instead of "The LyricViz authors" if you like.
-- [ ] Confirm you have the right to distribute the sticker, crowd and logo artwork.
+- [ ] Confirm you have the right to distribute the sticker, crowd, speaker-stack and logo artwork.
 - [x] Sneaker stickers edited to drop brand trade dress (round ankle patch, white sole with stripes, side wave stripe, checkerboard slip-on).
 - [ ] FFmpeg is GPL: the download includes its licence and says where its source is. To be thorough, also upload
       the matching FFmpeg source archive (same version as `ffmpeg -version` in the build) as a separate file on the page.
@@ -30,7 +30,7 @@
 **LyricViz turns a song and its lyrics into a square, audio-reactive lyric video, ready for social media.**
 Drop in an MP3, add the lyrics (or let LyricViz read them from the file), pick a scene and press Export.
 
-- Six scenes: Synthwave, Starfield, Graveyard, Mushrooms, Flowers and Endless Road, all reacting to the music
+- Seven scenes: Synthwave, Starfield, Graveyard, Mushrooms, Flowers, Endless Road and Speaker Stacks, all reacting to the music
 - Karaoke-style lyrics with word timing, title card, credits roll and 25 bundled fonts
 - 300+ stickers in genre and era sets, a bopping crowd, film/VHS/glow filters
 - Length presets for social platforms, H.264/H.265 export, NVIDIA NVENC when available
@@ -40,8 +40,10 @@ Drop in an MP3, add the lyrics (or let LyricViz read them from the file), pick a
 **System requirements:** 64-bit Windows 10/11, macOS 12+ on Apple Silicon, or 64-bit Linux; a graphics card with
 OpenGL 3.3 (any from the last decade); 1 GB free disk space.
 
-**Note:** Whisper-based Auto-align and Detect lyrics are available in the Python (source) version only; this
-download times lyrics with Tap sync, timed .lrc files or lyrics embedded in the MP3.
+**Whisper (Auto-align and Detect lyrics):** not in the download because of its size. Press **Install Whisper** on
+the Sync tab and LyricViz downloads its own copy (about 0.5 GB, or about 3 GB with NVIDIA GPU support), or point it
+at a Python that already has Whisper with **Use existing Python**. Tap sync, timed .lrc files and lyrics embedded in
+the MP3 work without it.
 
 **First launch:**
 - *Windows:* if SmartScreen says "Windows protected your PC", click **More info → Run anyway** (the app isn't code-signed).

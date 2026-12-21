@@ -11,7 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QElapsedTimer, QProcess, QSize, QStandardPaths, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QElapsedTimer, QProcess, QProcessEnvironment, QSize, QStandardPaths, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
 from . import core, stickers
 from . import crowd as crowd_lib
 from . import tags as tags_lib
+from . import whisper_env
 from .core import PALETTES, SCENES, Settings
 from .exporter import CODECS, ExportJob, probe_encoders
 from .renderer import DEFAULT_FONT, FrameRenderer, bundled_fonts, make_font
@@ -533,6 +534,18 @@ class MainWindow(QMainWindow):
         self.gpu_btn.setVisible(False)
         self.gpu_btn.clicked.connect(self.enable_gpu)
         gl.addWidget(self.gpu_btn, 3, 2)
+        self.wh_install_btn = QPushButton("Install Whisper")
+        self.wh_install_btn.setToolTip("Downloads a private copy of Python with Whisper, PyTorch and Demucs into "
+                                       "LyricViz's data folder.\nAbout 0.5 GB, or about 3 GB with NVIDIA GPU support.")
+        self.wh_install_btn.setVisible(False)
+        self.wh_install_btn.clicked.connect(self.install_whisper)
+        gl.addWidget(self.wh_install_btn, 3, 3)
+        self.wh_pick_btn = QPushButton("Use existing Python…")
+        self.wh_pick_btn.setToolTip("Already have Whisper (stable-ts) in a Python? Pick that python.exe, for example "
+                                    "the .venv\\Scripts\\python.exe of an earlier LyricViz install.")
+        self.wh_pick_btn.setVisible(FROZEN)
+        self.wh_pick_btn.clicked.connect(self.pick_whisper_python)
+        gl.addWidget(self.wh_pick_btn, 3, 4)
         v.addWidget(g)
 
         self.stale_lbl = QLabel("")
@@ -692,7 +705,14 @@ class MainWindow(QMainWindow):
                                   ("hint", "The mountains on both sides rise with the spectrum and the road edges "
                                            "and lamps flash on the beat."),
                                   ("slider", "speed", "Driving speed", 0.0, 3.0),
-                                  ("check", "headstones", "Street lamps")])):
+                                  ("check", "headstones", "Street lamps")]),
+                ("Speaker Stacks", [("slider", "reactivity", "Cones pump with the music", 0.0, 2.0),
+                                    ("hint", "Subs pump with the bass, mid speakers with the low-mids and mids, "
+                                             "horns light up with the highs. The stacks hop on the beat "
+                                             "(Beat punch) and lean slightly (Camera drift)."),
+                                    ("slider", "height_scale", "Stack size", 0.7, 1.25),
+                                    ("check", "headstones", "Stage light beams"),
+                                    ("check", "wisps", "Sound rings from the subs")])):
             g = QGroupBox(title)
             gl = QGridLayout(g)
             for r, row in enumerate(rows):
@@ -1378,14 +1398,13 @@ class MainWindow(QMainWindow):
         self.start_align(sheet=sheet, rng=(r0, r1), start=start, end=end)
 
     def start_align(self, sheet=None, rng=None, start=0.0, end=None, mode="align"):
-        if FROZEN:
-            QMessageBox.information(self, "Whisper isn't included",
-                                    "Auto-align and Detect lyrics use Whisper, which isn't part of this download "
-                                    "(it needs about 2–3 GB).\n\nYou can time lyrics with Tap sync on the Sync tab, "
-                                    "import a timed .lrc file, or use lyrics embedded in the MP3.")
-            return
         if self.align_proc:
             self.align_proc.kill()
+            return
+        if getattr(self, "_wh_job", None):
+            return
+        if not self.whisper_python():
+            self.offer_whisper_install()
             return
         self._align_range = rng
         self._align_mode = mode
@@ -1408,15 +1427,7 @@ class MainWindow(QMainWindow):
                                    "demucs": self.demucs_chk.isChecked(), "device": self.device_combo.currentData(),
                                    "start": start, "end": end}), encoding="utf-8")
         self._align_sheet, self._align_out = sheet, out
-        proc = QProcess(self)
-        proc.setProcessChannelMode(QProcess.MergedChannels)
-        if getattr(sys, "frozen", False):
-            proc.setProgram(sys.executable)
-            proc.setArguments(["--align-worker", str(job), str(out)])
-        else:
-            proc.setProgram(sys.executable)
-            proc.setArguments(["-m", "lyricviz_app.align_worker", str(job), str(out)])
-            proc.setWorkingDirectory(str(Path(__file__).resolve().parent.parent))
+        proc = self._whisper_process([str(whisper_env.WORKER), str(job), str(out)])
         proc.readyReadStandardOutput.connect(self._align_output)
         proc.finished.connect(self._align_finished)
         self.align_proc = proc
@@ -1448,7 +1459,7 @@ class MainWindow(QMainWindow):
             self.align_lbl.setText("Alignment stopped.")
             return
         if "error" in res:
-            if "isn't installed" in res["error"] and not getattr(sys, "frozen", False):
+            if "isn't installed" in res["error"]:
                 self.align_lbl.setText("Whisper isn't installed yet.")
                 ans = QMessageBox.question(
                     self, "Install Whisper?",
@@ -1489,14 +1500,37 @@ class MainWindow(QMainWindow):
         else:
             set_status(self.align_lbl, "ok", msg)
 
-    def _python_proc(self, args, on_line=None, on_done=None):
+    # ── Whisper runs in a separate Python: this one (source), or a private/existing one (packaged app) ──
+    def whisper_python(self) -> str | None:
+        custom = whisper_env.chosen_python(data_dir())
+        if custom:
+            return custom
+        return None if FROZEN else sys.executable
+
+    def _whisper_process(self, args, start=False) -> QProcess:
         proc = QProcess(self)
         proc.setProcessChannelMode(QProcess.MergedChannels)
-        proc.setProgram(sys.executable)
-        if getattr(sys, "frozen", False):
-            args = ["--align-worker-module", *args]
+        proc.setProgram(self.whisper_python() or sys.executable)
+        if args[:2] == ["-m", "lyricviz_app.align_worker"]:
+            args = [str(whisper_env.WORKER), *args[2:]]
         proc.setArguments(args)
-        proc.setWorkingDirectory(str(Path(__file__).resolve().parent.parent))
+        env = QProcessEnvironment.systemEnvironment()
+        try:
+            import imageio_ffmpeg
+            env.insert("LYRICVIZ_FFMPEG", imageio_ffmpeg.get_ffmpeg_exe())
+        except Exception:  # noqa: BLE001
+            pass
+        env.insert("PYTHONUNBUFFERED", "1")
+        if FROZEN:   # the packaged app's own Python settings mustn't leak into the other Python
+            for k in ("PYTHONHOME", "PYTHONPATH"):
+                env.remove(k)
+        proc.setProcessEnvironment(env)
+        if start:
+            proc.start()
+        return proc
+
+    def _python_proc(self, args, on_line=None, on_done=None):
+        proc = self._whisper_process(args)
         buf = []
         def read():
             txt = bytes(proc.readAllStandardOutput()).decode(errors="replace")
@@ -1512,12 +1546,14 @@ class MainWindow(QMainWindow):
         return proc
 
     def probe_whisper(self):
-        if FROZEN:
+        if not self.whisper_python():
             self.whisper_info = {}
-            set_status(self.device_lbl, "info", "Whisper (Auto-align and Detect lyrics) isn't part of this download: "
-                                                "it needs about 2–3 GB. Time lyrics with Tap sync, a .lrc file or "
-                                                "lyrics embedded in the MP3, or use the source version with Python.")
-            self.sb_whisper.setText("Whisper: ℹ not in this download")
+            self.gpu_btn.setVisible(False)
+            self.wh_install_btn.setVisible(True)
+            set_status(self.device_lbl, "info", "Whisper (Auto-align and Detect lyrics) isn't installed yet. Press "
+                                                "Install Whisper to download it (about 0.5 GB, or about 3 GB with "
+                                                "NVIDIA GPU support), or Use existing Python if you already have it.")
+            self.sb_whisper.setText("Whisper: ℹ not installed")
             return
         set_status(self.device_lbl, "info", "Checking for Whisper and GPU…")
         self._probe_proc = self._python_proc(["-m", "lyricviz_app.align_worker", "--probe"],
@@ -1532,14 +1568,15 @@ class MainWindow(QMainWindow):
         nv = info.get("nvidia", {})
         self.gpu_btn.setVisible(False)
         extra = "  Demucs (vocal isolation) isn't installed." if info.get("stable_ts") and not info.get("demucs") else ""
+        self.wh_install_btn.setVisible(not info.get("stable_ts"))
         if not info.get("stable_ts"):
-            set_status(self.device_lbl, "info", "Whisper isn't installed yet. Auto-align will offer to install it.")
+            set_status(self.device_lbl, "info", "Whisper isn't installed in this Python yet. Press Install Whisper.")
         elif info.get("cuda"):
             set_status(self.device_lbl, "ok", f"GPU {info.get('cuda_gpu')} (CUDA). Whisper runs on the GPU." + extra)
         elif nv.get("gpu"):
             set_status(self.device_lbl, "warn", f"CPU only. {nv['gpu']} found, but this PyTorch has no CUDA, so "
                                                 f"Whisper runs on the CPU (much slower). Press Enable GPU." + extra)
-            self.gpu_btn.setVisible(not getattr(sys, "frozen", False))
+            self.gpu_btn.setVisible(True)
         else:
             set_status(self.device_lbl, "info", "CPU. No NVIDIA GPU found, so Whisper runs on the CPU (slower, but works)."
                        + extra)
@@ -1601,11 +1638,102 @@ class MainWindow(QMainWindow):
                                          f"{res.get('device', '?')}. Whisper often mishears sung words: check them in the "
                                          f"Lyrics tab, then press Auto-align to re-time your corrected text.")
 
+    def offer_whisper_install(self):
+        box = QMessageBox(self)
+        box.setWindowTitle("Whisper isn't installed")
+        box.setIcon(QMessageBox.Information)
+        box.setText("Auto-align and Detect lyrics use Whisper, which isn't part of the download because of its size.")
+        box.setInformativeText("Install it now? LyricViz downloads its own copy of Python with Whisper into its data "
+                               "folder (about 0.5 GB, or about 3 GB with NVIDIA GPU support).\n\nAlready have it from "
+                               "an earlier install? Choose Use existing Python and pick that python.exe.")
+        b_inst = box.addButton("Install Whisper", QMessageBox.AcceptRole)
+        b_pick = box.addButton("Use existing Python…", QMessageBox.ActionRole)
+        box.addButton(QMessageBox.Cancel)
+        box.exec()
+        if box.clickedButton() is b_inst:
+            self.install_whisper()
+        elif box.clickedButton() is b_pick:
+            self.pick_whisper_python()
+
+    def pick_whisper_python(self):
+        filt = "Python (python.exe pythonw.exe)" if sys.platform == "win32" else "Python (python python3 python3.*)"
+        p, _ = QFileDialog.getOpenFileName(self, "Choose the Python that has Whisper", str(Path.home()), filt)
+        if not p:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            ok, msg = whisper_env.check_python(p)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if ok:
+            whisper_env.set_custom_python(p)
+            set_status(self.align_lbl, "ok", f"Whisper found: {msg}. Auto-align and Detect lyrics will use {p}")
+            self.probe_whisper()
+            return
+        if "doesn't have Whisper" in msg and QMessageBox.question(
+                self, "Use existing Python", msg + "\n\nInstall Whisper (stable-ts and Demucs) into that Python now?") \
+                == QMessageBox.Yes:
+            whisper_env.set_custom_python(p)
+            self.install_whisper()
+            return
+        if "doesn't have Whisper" not in msg:
+            QMessageBox.warning(self, "Use existing Python", "That file couldn't be used as Python:\n\n" + msg)
+
+    def _managed_install(self):
+        nv = {}
+        try:
+            from .align_worker import nvidia_info
+            nv = nvidia_info()
+        except Exception:  # noqa: BLE001
+            pass
+        tag = None
+        if nv.get("gpu") and sys.platform != "darwin":
+            try:
+                tag = "cu130" if float(nv.get("driver_cuda") or 0) >= 13.0 else "cu126"
+            except ValueError:
+                tag = "cu126"
+        where = whisper_env.env_dir(data_dir())
+        size = f"about 3 GB, with GPU support for your {nv['gpu']}" if tag else "about 0.5 GB"
+        if QMessageBox.question(self, "Install Whisper",
+                                f"Download and install Whisper ({size})?\n\nIt goes into LyricViz's data folder:\n"
+                                f"{where}\n\nThis takes a few minutes. Delete that folder to remove it again.") \
+                != QMessageBox.Yes:
+            return
+        job = whisper_env.InstallJob(data_dir(), tag)
+        def prog(msg):
+            self.align_lbl.setStyleSheet("")
+            self.align_lbl.setText(msg)
+        def done(ok, msg):
+            self._wh_job = None
+            self.align_bar.setVisible(False)
+            self.align_btn.setEnabled(True)
+            self.detect_btn.setEnabled(True)
+            self.wh_install_btn.setText("Install Whisper")
+            if ok:
+                set_status(self.align_lbl, "ok", f"Whisper installed ({msg}). Press Auto-align lyrics.")
+            else:
+                set_status(self.align_lbl, "error", "Whisper install stopped.")
+                if msg != "Cancelled.":
+                    QMessageBox.warning(self, "Install Whisper", "The install failed:\n\n" + msg[-1500:])
+            self.probe_whisper()
+        job.progress.connect(prog)
+        job.finished_ok.connect(done)
+        self._wh_job = job
+        self.align_bar.setVisible(True)
+        self.align_btn.setEnabled(False)
+        self.detect_btn.setEnabled(False)
+        self.wh_install_btn.setText("Cancel install")
+        job.start()
+
     def install_whisper(self):
-        proc = QProcess(self)
-        proc.setProcessChannelMode(QProcess.MergedChannels)
-        proc.setProgram(sys.executable)
-        proc.setArguments(["-m", "pip", "install", "-U", "stable-ts", "demucs"])
+        job = getattr(self, "_wh_job", None)
+        if job:
+            job.stop()
+            return
+        if not self.whisper_python():
+            self._managed_install()
+            return
+        proc = self._whisper_process(["-m", "pip", "install", "-U", "stable-ts", "demucs"])
         proc.readyReadStandardOutput.connect(lambda: self.align_lbl.setText(
             "Installing Whisper…  " + bytes(proc.readAllStandardOutput()).decode(errors="replace").strip()[-140:]))
         def done(code, _st):
@@ -2470,6 +2598,10 @@ class MainWindow(QMainWindow):
         probe = getattr(self, "_codec_probe", None)
         if probe is not None and probe.isRunning():
             probe.wait(60000)
+        job = getattr(self, "_wh_job", None)
+        if job:
+            job.stop()
+            job.wait(15000)
         for name in ("_probe_proc", "_pip"):
             proc = getattr(self, name, None)
             if proc is not None and proc.state() != QProcess.NotRunning:
@@ -2529,6 +2661,15 @@ def selftest(out_path: str | None = None) -> int:
         img, _ = r.render(a, 19.0, st, lines)
         print(f"scene {scene}: {img.width()}x{img.height()}", flush=True)
     r.release()
+    py = whisper_env.chosen_python(data_dir())
+    if py:
+        import subprocess
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONHOME", "PYTHONPATH")}
+        r2 = subprocess.run([py, str(whisper_env.WORKER), "--probe"], capture_output=True, text=True, timeout=120,
+                            env=env, **whisper_env.no_window())
+        print("whisper:", py, (r2.stdout.strip() or r2.stderr.strip())[-300:], flush=True)
+    else:
+        print("whisper: not installed", flush=True)
     enc = probe_encoders()
     print("encoders:", {k: v.get("ok") for k, v in enc.items()}, flush=True)
     out = out_path or str(Path(tempfile.mkdtemp(prefix="lyricviz_selftest_")) / "selftest.mp4")

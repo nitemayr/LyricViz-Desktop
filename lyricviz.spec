@@ -6,6 +6,8 @@ from PyInstaller.utils.hooks import collect_data_files
 datas = [
     ("lyricviz_app/stickers", "lyricviz_app/stickers"),
     ("lyricviz_app/crowd", "lyricviz_app/crowd"),
+    ("lyricviz_app/scenes", "lyricviz_app/scenes"),
+    ("lyricviz_app/align_worker.py", "lyricviz_app"),   # run by the separate Whisper Python
     ("lyricviz_app/fonts", "lyricviz_app/fonts"),
     ("lyricviz_app/icons", "lyricviz_app/icons"),
     ("lyricviz_app/demo", "lyricviz_app/demo"),

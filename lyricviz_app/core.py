@@ -333,6 +333,12 @@ PALETTES = {
                     "mid": "#8fa0ff", "high": "#c8a6ff", "line": "#9ad8ff", "text": "#ffffff", "highlight": "#ffc6f0"},
     "Nightdrive":  {"sky_top": "#050208", "sky_horizon": "#3a0a12", "sun": "#ff6a3d", "low": "#0c0606",
                     "mid": "#ff3b2f", "high": "#ff8a3d", "line": "#ff2a2a", "text": "#fff2ec", "highlight": "#ffd27a"},
+    "Club Night":   {"sky_top": "#04020a", "sky_horizon": "#1a0b30", "sun": "#b05cff", "low": "#0d0818",
+                     "mid": "#ff3fb4", "high": "#3fe0ff", "line": "#7ff0ff", "text": "#ffffff", "highlight": "#ff4fc8"},
+    "Sound System": {"sky_top": "#070403", "sky_horizon": "#2a1206", "sun": "#ffb238", "low": "#120a05",
+                     "mid": "#ff7a1f", "high": "#ffd24a", "line": "#ffc860", "text": "#fff6e6", "highlight": "#ffcf4a"},
+    "Ink Poster":   {"sky_top": "#efe8d8", "sky_horizon": "#d8ccb2", "sun": "#8a7a5c", "low": "#f6f1e6",
+                     "mid": "#2a2a2a", "high": "#c0392b", "line": "#151515", "text": "#ffffff", "highlight": "#e0453a"},
     "Mono":   {"sky_top": "#000000", "sky_horizon": "#1c1c1c", "sun": "#ffffff", "low": "#0a0a0a",
                "mid": "#9a9a9a", "high": "#ffffff", "line": "#ffffff", "text": "#ffffff", "highlight": "#ffffff"},
 }
@@ -345,6 +351,7 @@ SCENES = {  # scene -> (label, palettes that suit it; first is the default)
     "mushrooms": ("Mushrooms", ["Bioluminescent", "Fairy Ring", "Toadstool"]),
     "flowers": ("Flowers", ["Spring Meadow", "Golden Hour", "Moonflowers"]),
     "road": ("Endless Road", ["Outrun", "Etherwave", "Nightdrive"]),
+    "speakers": ("Speaker Stacks", ["Club Night", "Sound System", "Ink Poster"]),
 }
 
 

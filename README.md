@@ -21,7 +21,7 @@ The first launch creates a private Python environment in `.venv` and installs wh
    - **Read from file tags** fills them in again.
    - **Lyrics:** if the file has lyrics embedded, a new song starts with them in the lyric sheet. If not, paste them, drop a .txt or .lrc file, or press **Detect lyrics (Whisper)**: Whisper listens to the song and writes down the words with their timing. Treat that as a draft, because sung words are often misheard. Fix them, then use Auto-align for the best timing. Auto-align on an empty sheet offers to detect the lyrics too.
 3. **Sync tab:**
-   - **Auto-align lyrics** runs Whisper. It uses your exact text and finds when each word is sung. The first time, the app offers to install Whisper for you (a few minutes, 1–3 GB including PyTorch).
+   - **Auto-align lyrics** runs Whisper. It uses your exact text and finds when each word is sung. The first time, the app offers to install Whisper for you (a few minutes, 1–3 GB including PyTorch). The packaged app (no Python needed) downloads its own private Python for this into its data folder, choosing the GPU build of PyTorch when it finds an NVIDIA card; **Use existing Python…** points it at a Python that already has Whisper instead.
    - **Isolate vocals first (Demucs)** is slower but much more reliable on dense mixes.
    - Model `medium` is a good default; `small` is faster, and `large-v3` is the most accurate.
    - **Device:** Auto, GPU (CUDA) or CPU. The line next to it says where Whisper will actually run: green for an NVIDIA GPU, red when you have an NVIDIA card but PyTorch can't use it. In that case, **Enable GPU** installs the CUDA build of PyTorch (about 2–3 GB), choosing CUDA 13.0 or 12.6 to match what your driver supports.
@@ -37,6 +37,7 @@ The first launch creates a private Python environment in `.venv` and installs wh
    - **Mushrooms:** a glowing forest at night under an aurora. Caps squash and glow on the beat, each on its own frequency band; specks on the floor light up with the highs; spores rise and the ground rolls with the bass. Palettes: Bioluminescent, Fairy Ring, Toadstool.
    - **Flowers:** a meadow where every flower opens and closes with its own frequency band and sways in the breeze, with pollen in the air. Palettes: Spring Meadow and Golden Hour (day) and Moonflowers (night).
    - **Endless Road:** an outrun-style neon road under the retro sun. Lane dashes stream past, street lamps fly by and flash on the beat, and the neon-grid mountains on both sides rise with the spectrum. Palettes: Outrun, Etherwave, Nightdrive.
+   - **Speaker Stacks:** two mirrored PA stacks flanking the stage. Every cone pumps with its own frequency band (subs with the bass, mids with the mid range), the horns light up with the highs, the stacks hop on the beat, stage light beams sweep behind and sound rings roll out from the subs. Palettes: Club Night, Sound System, Ink Poster (black ink on paper, like the original drawing).
 
    Each scene's box has its own sliders: how much it reacts (0 = still) and how fast you move, plus switches for its props (headstones, mushrooms, flowers, street lamps) and particles (wisps, spores, pollen).
 
@@ -102,7 +103,7 @@ Your work is saved automatically per song: timings, lyrics and look. Reopening t
 
 ## Building the downloadable app
 
-LyricViz can be packaged so users don't need Python (no Whisper in that version; see `ITCH_IO.md`):
+LyricViz can be packaged so users don't need Python (Whisper is installed on demand from the Sync tab; see `ITCH_IO.md`):
 
 ```
 pip install -r requirements.txt pyinstaller
@@ -131,6 +132,7 @@ and the `licenses` folder, also available in the app under ℹ (About).
 lyricviz_app/
   app.py           window, tabs, preview, sync editor, export panel
   worlds.py        Mushrooms, Flowers and Endless Road scenes (ground, props, particles)
+  speakers.py      Speaker Stacks scene (drawing in scenes/, cone map, pump shader)
   crowd.py         bopping crowd silhouettes;  crowd/  the cut strips
   icons/           app icon (logo.png, PNG sizes, lyricviz.ico for Windows, lyricviz.icns for macOS)
   stickers.py      sticker library (sets, genres, eras), animation and drawing
@@ -138,7 +140,8 @@ lyricviz_app/
   core.py          audio analysis (spectrum, envelopes, beats) + lyric timing model, LRC
   renderer.py      OpenGL scene (plane, sky, bloom) + lyric overlay; preview and export share it
   exporter.py      renders every frame offscreen and pipes it to ffmpeg
-  align_worker.py  Whisper (stable-ts) alignment in a separate process
+  align_worker.py  Whisper (stable-ts) alignment in a separate process (standard library only until Whisper loads)
+  whisper_env.py   packaged app: installs a private Python with Whisper, or uses one the user picks
 ```
 
 The plane and sky shaders are the GLSL strings at the top of `renderer.py`. Palettes are in `core.py` (`PALETTES`).

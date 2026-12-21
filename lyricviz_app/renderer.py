@@ -17,6 +17,7 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage, 
 
 from . import crowd as crowd_lib
 from . import worlds
+from . import speakers as speakers_lib
 from . import stickers as sticker_lib
 from .core import Analysis, PALETTES, Settings, artist_line, fx_active, mode_at
 
@@ -550,6 +551,8 @@ class GLScene:
                                           self.plane_ibo, index_element_size=4)
         tri = np.array([-1, -1, 3, -1, -1, 3], np.float32)
         fs_buf = ctx.buffer(tri.tobytes())
+        self.fs_buf = fs_buf
+        self.speakers = None
         self.fs = {p: ctx.vertex_array(p, [(fs_buf, "2f", "in_pos")])
                    for p in (self.sky_prog, self.bright_prog, self.down_prog, self.up_prog, self.comp_prog)}
         # starfield
@@ -680,7 +683,7 @@ class GLScene:
 
     def render(self, a: Analysis, f: int, t: float, settings: Settings, mix: float) -> bytearray:
         ctx = self.ctx
-        scene = settings.scene if settings.scene in ("synthwave", "starfield", "graveyard", *worlds.WORLDS) else "synthwave"
+        scene = settings.scene if settings.scene in ("synthwave", "starfield", "graveyard", "speakers", *worlds.WORLDS) else "synthwave"
         pal = PALETTES.get(settings.palette, PALETTES["Neon"])
         bass, lowmid, mid, high, level, beat = (float(x) for x in a.env[f])
         px = self.size / 1080.0
@@ -704,6 +707,21 @@ class GLScene:
         self.ms_fbo.use()
         self.ms_fbo.clear(0, 0, 0, 1, depth=1.0)
         ctx.disable(moderngl.DEPTH_TEST | moderngl.CULL_FACE | moderngl.BLEND)
+
+        if scene == "speakers":
+            sp = self.speakers
+            if sp is None:
+                sp = self.speakers = speakers_lib.SpeakerScene(ctx, FS_VS, self.fs_buf)
+            light = sum(col["sky_top"]) / 3 > 0.3          # Ink Poster: dark lines on paper, no beams
+            sp.render(self._set, dict(
+                u_band=(bass, lowmid, mid, high), u_react=react, u_beat=beat, u_level=level, u_time=t if settings.bg_anim else 0.0,
+                u_bg=settings.bg_react, u_kick=settings.cam_kick,
+                u_sway=settings.camera_motion, u_zoom=min(max(settings.height_scale, 0.7), 1.25), u_travel=float(a.travel[f]),
+                u_lights=1.0 if settings.headstones and not light else 0.0, u_rings=1.0 if settings.wisps else 0.0,
+                c_top=col["sky_top"], c_horizon=col["sky_horizon"], c_body=col["low"], c_line=col["line"],
+                c_beam=col["sun"], c_ring=col["highlight"], c_glow=col["mid"]), self.size)
+            ctx.copy_framebuffer(self.hdr_fbo, self.ms_fbo)
+            return self._post(settings)
 
         sky = {"synthwave": self.sky_prog, "starfield": self.space_prog, "road": self.sky_prog}.get(scene, self.night_prog)
         bg = settings.bg_react

@@ -93,6 +93,9 @@ def _clean_segments(result) -> list[dict]:
 
 
 def _ffmpeg() -> str:
+    given = os.environ.get("LYRICVIZ_FFMPEG")
+    if given and os.path.isfile(given):
+        return given
     try:
         import imageio_ffmpeg
         return imageio_ffmpeg.get_ffmpeg_exe()
@@ -100,10 +103,33 @@ def _ffmpeg() -> str:
         return "ffmpeg"
 
 
+def _ffmpeg_on_path() -> None:
+    """Whisper runs a program called "ffmpeg". If there's none on PATH, expose LyricViz's own copy under that name."""
+    if shutil.which("ffmpeg"):
+        return
+    src = _ffmpeg()
+    if not os.path.isfile(src):
+        return
+    d = os.path.join(tempfile.gettempdir(), "lyricviz_ffmpeg")
+    os.makedirs(d, exist_ok=True)
+    dst = os.path.join(d, "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg")
+    if not os.path.isfile(dst) or os.path.getsize(dst) != os.path.getsize(src):
+        try:
+            if os.path.exists(dst):
+                os.unlink(dst)
+            os.link(src, dst)
+        except OSError:
+            shutil.copy2(src, dst)
+        if sys.platform != "win32":
+            os.chmod(dst, 0o755)
+    os.environ["PATH"] = d + os.pathsep + os.environ.get("PATH", "")
+
+
 def run(job_path: str, out_path: str) -> int:
     job = json.load(open(job_path, encoding="utf-8"))
     tmp = None
     try:
+        _ffmpeg_on_path()
         stage("Loading Whisper (stable-ts)…")
         try:
             import stable_whisper
