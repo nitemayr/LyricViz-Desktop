@@ -1,0 +1,63 @@
+# Builds LyricViz for Windows, macOS (Apple Silicon) and Linux with PyInstaller.
+# - Every run: downloadable build artifacts (Actions tab -> the run -> Artifacts).
+# - Tags like v1.0.1: also pushed to itch.io with butler, if you set the secret BUTLER_API_KEY
+#   and the repository variable ITCH_TARGET (for example  yourname/lyricviz).
+name: Build LyricViz
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, channel: windows, butler: windows-amd64 }
+          - { os: macos-14,       channel: mac,     butler: darwin-arm64 }
+          - { os: ubuntu-22.04,   channel: linux,   butler: linux-amd64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_TARGET: ${{ vars.ITCH_TARGET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libgl1-mesa-dri libxkbcommon0 libxkbcommon-x11-0 \
+            libxcb-cursor0 libfontconfig1 libdbus-1-3
+      - name: Install Python packages
+        run: pip install -r requirements.txt pyinstaller
+      - name: Build
+        run: pyinstaller --noconfirm lyricviz.spec
+      - name: Self-test (renders every scene and exports a clip from the packaged build)
+        if: runner.os == 'Linux'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: dist/LyricViz/LyricViz --selftest
+      - name: Stage the download (app + licences at the top level)
+        shell: bash
+        run: |
+          mkdir -p stage
+          if [ "$RUNNER_OS" = "macOS" ]; then cp -R dist/LyricViz.app stage/; else cp -R dist/LyricViz/. stage/; fi
+          cp LICENSE THIRD_PARTY_NOTICES.md stage/
+          cp -R licenses stage/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LyricViz-${{ matrix.channel }}
+          path: stage/
+      - name: Push to itch.io
+        if: startsWith(github.ref, 'refs/tags/v') && env.BUTLER_API_KEY != '' && env.ITCH_TARGET != ''
+        shell: bash
+        run: |
+          curl -L -o butler.zip "https://broth.itch.zone/butler/${{ matrix.butler }}/LATEST/archive/default"
+          unzip -o -q butler.zip -d butler
+          chmod +x butler/butler* || true
+          ./butler/butler push stage "$ITCH_TARGET:${{ matrix.channel }}" --userversion "${GITHUB_REF_NAME#v}"

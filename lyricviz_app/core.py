@@ -1,0 +1,440 @@
+"""Audio analysis + lyric timing model (no UI, no GL)."""
+from __future__ import annotations
+
+import difflib
+import re
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+SR = 44100
+BANDS = 64
+FMIN, FMAX = 30.0, 16000.0
+ENV_CHANNELS = ["bass", "lowmid", "mid", "high", "level", "beat"]
+
+
+def ffmpeg_exe() -> str:
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
+
+def _no_window() -> dict:
+    """Keep ffmpeg from flashing a console window on Windows."""
+    import sys
+    if sys.platform == "win32":
+        return {"creationflags": 0x08000000}
+    return {}
+
+
+def decode_mono(path: Path, sr: int = SR) -> np.ndarray:
+    cmd = [ffmpeg_exe(), "-v", "error", "-i", str(path), "-ac", "1", "-ar", str(sr), "-f", "f32le", "-"]
+    raw = subprocess.run(cmd, check=True, capture_output=True, **_no_window()).stdout
+    return np.frombuffer(raw, dtype=np.float32).copy()
+
+
+# ───────────────────────────── analysis ─────────────────────────────
+
+@dataclass
+class Analysis:
+    fps: int
+    duration: float
+    frames: int
+    spec: np.ndarray          # (frames, BANDS) float32 0..1
+    env: np.ndarray           # (frames, 6) float32 0..1
+    travel: np.ndarray        # (frames+1,) cumulative terrain flight distance
+    beats: int = 0
+
+
+def _norm_robust(x, lo_pct=5.0, hi_pct=99.0):
+    lo, hi = np.percentile(x, lo_pct), np.percentile(x, hi_pct)
+    return np.clip((x - lo) / max(hi - lo, 1e-6), 0.0, 1.0)
+
+
+def _attack_release(x, attack, release):
+    out = np.empty_like(x)
+    prev = x[0]
+    for i in range(len(x)):
+        cur = x[i]
+        k = np.where(cur > prev, attack, release)
+        prev = prev + (cur - prev) * k
+        out[i] = prev
+    return out
+
+
+def analyze(y: np.ndarray, fps: int = 30, progress=None) -> Analysis:
+    duration = len(y) / SR
+    frames = max(1, int(np.floor(duration * fps)))
+    hop = SR / fps
+    n_fft = 4096
+    win = np.hanning(n_fft).astype(np.float32)
+    pad = np.concatenate([np.zeros(n_fft, np.float32), y, np.zeros(n_fft, np.float32)])
+    freqs = np.fft.rfftfreq(n_fft, 1.0 / SR)
+    edges = np.geomspace(FMIN, FMAX, BANDS + 1)
+    band_bins = []
+    for b in range(BANDS):
+        idx = np.where((freqs >= edges[b]) & (freqs < edges[b + 1]))[0]
+        if len(idx) == 0:
+            idx = np.array([np.argmin(np.abs(freqs - np.sqrt(edges[b] * edges[b + 1])))])
+        band_bins.append(idx)
+    groups = {"bass": (20, 150), "lowmid": (150, 500), "mid": (500, 2000), "high": (2000, 12000)}
+    masks = {k: (freqs >= lo) & (freqs < hi) for k, (lo, hi) in groups.items()}
+
+    spec_db = np.zeros((frames, BANDS), np.float32)
+    group_db = {k: np.zeros(frames, np.float32) for k in groups}
+    rms_db = np.zeros(frames, np.float32)
+    flux = np.zeros(frames, np.float32)
+    prev_mag = None
+    chunk = 256
+    for c0 in range(0, frames, chunk):
+        c1 = min(frames, c0 + chunk)
+        centers = (np.arange(c0, c1) * hop).astype(np.int64) + n_fft
+        starts = centers - n_fft // 2
+        block = np.stack([pad[s:s + n_fft] for s in starts]) * win
+        mag = np.abs(np.fft.rfft(block, axis=1)).astype(np.float32) + 1e-9
+        power = mag ** 2
+        for b, idx in enumerate(band_bins):
+            spec_db[c0:c1, b] = 10 * np.log10(power[:, idx].mean(axis=1))
+        for k, m in masks.items():
+            group_db[k][c0:c1] = 10 * np.log10(power[:, m].sum(axis=1) + 1e-9)
+        rms_db[c0:c1] = 10 * np.log10((block ** 2).mean(axis=1) + 1e-12)
+        logmag = np.log1p(mag[:, :1024] * 10)
+        stacked = logmag if prev_mag is None else np.vstack([prev_mag[None], logmag])
+        f = np.maximum(np.diff(stacked, axis=0), 0).sum(axis=1)
+        if prev_mag is None:
+            f = np.concatenate([[0.0], f])
+        flux[c0:c1] = f
+        prev_mag = logmag[-1]
+        if progress:
+            progress(c1 / frames)
+
+    rng = 48.0
+    top = np.percentile(spec_db, 99, axis=0)
+    spec = np.clip((spec_db - (top - rng)) / rng, 0, 1)
+    spec = (_attack_release(spec, 0.85, 0.22) ** 1.8).astype(np.float32)
+
+    env = {k: _attack_release(_norm_robust(group_db[k], 8, 99.5), 0.7, 0.18) for k in groups}
+    env["level"] = _attack_release(_norm_robust(rms_db, 8, 99.5), 0.5, 0.08)
+
+    fl = flux / (np.percentile(flux, 99) + 1e-9)
+    w = max(3, int(fps * 0.5))
+    local = np.convolve(fl, np.ones(w) / w, mode="same")
+    peaks = (fl > local * 1.5 + 0.08) & (fl >= np.roll(fl, 1)) & (fl >= np.roll(fl, -1))
+    min_gap = int(fps * 0.18)
+    pulse = np.zeros(frames, np.float32)
+    last, p, n_beats = -min_gap, 0.0, 0
+    decay = np.exp(-1.0 / (fps * 0.16))
+    for i in range(frames):
+        p *= decay
+        if peaks[i] and i - last >= min_gap:
+            p = max(p, min(1.0, 0.55 + fl[i] * 0.6))
+            last = i
+            n_beats += 1
+        pulse[i] = p
+    env["beat"] = pulse
+    env_arr = np.stack([env[k] for k in ENV_CHANNELS], axis=1).astype(np.float32)
+
+    speed = (3.0 + env_arr[:, 4] * 7.0 + env_arr[:, 5] * 3.0) / fps
+    travel = np.concatenate([[0.0], np.cumsum(speed)]).astype(np.float32)
+    return Analysis(fps, duration, frames, spec, env_arr, travel, n_beats)
+
+
+# ───────────────────────────── lyrics ─────────────────────────────
+
+SECTION_RE = re.compile(r"^\s*[\[\(]\s*(verse|chorus|bridge|intro|outro|hook|pre[- ]?chorus|refrain|"
+                        r"instrumental|interlude|solo|breakdown|drop)[^\]\)]*[\]\)]\s*$", re.I)
+LRC_LINE_RE = re.compile(r"^\s*((?:\[\d+:\d+(?:[.:]\d+)?\])+)(.*)$")
+LRC_TS_RE = re.compile(r"\[(\d+):(\d+(?:[.:]\d+)?)\]")
+LRC_WORD_RE = re.compile(r"<(\d+):(\d+(?:\.\d+)?)>")
+LRC_TAG_RE = re.compile(r"^\s*\[(ti|ar):(.*)\]\s*$", re.I)
+
+
+def sheet_lines(text: str) -> list[str]:
+    out = []
+    for raw in text.splitlines():
+        s = raw.strip()
+        if s and not SECTION_RE.match(s) and not LRC_TAG_RE.match(s):
+            out.append(s)
+    return out
+
+
+def norm_word(w: str) -> str:
+    return re.sub(r"[^\w']", "", w.lower()).replace("'", "")
+
+
+def finalize_lines(lines: list[dict], hold: float = 0.6) -> list[dict]:
+    """Make every line have words with t0/t1, plus end and hold_until."""
+    lines = [l for l in lines if l.get("text", "").strip()]
+    lines.sort(key=lambda l: l["start"])
+    for i, ln in enumerate(lines):
+        nxt = lines[i + 1]["start"] if i + 1 < len(lines) else ln["start"] + 6.0
+        toks = ln["text"].split()
+        words = ln.get("words") or []
+        if [w["w"] for w in words] != toks:  # text edited -> fresh words
+            words = [{"w": t, "t0": None, "t1": None} for t in toks]
+        ln["words"] = words
+        if words[0]["t0"] is None:
+            words[0]["t0"] = ln["start"]
+        known = [j for j, w in enumerate(words) if w["t0"] is not None]
+        end_guess = min(nxt, ln["start"] + max(1.2, 0.33 * len(words)))
+        if ln.get("end") and ln["end"] > ln["start"]:
+            end_guess = min(nxt, ln["end"])
+        anchors = known + [len(words)]
+        times = [words[j]["t0"] for j in known] + [max(end_guess, words[known[-1]]["t0"] + 0.1)]
+        for a in range(len(anchors) - 1):
+            j0, j1, t0, t1 = anchors[a], anchors[a + 1], times[a], times[a + 1]
+            span = words[j0:j1]
+            wts = np.cumsum([0] + [len(w["w"]) + 1 for w in span])
+            for k, w in enumerate(span):
+                if w["t0"] is None:
+                    w["t0"] = t0 + (t1 - t0) * wts[k] / wts[-1]
+        for j, w in enumerate(words):
+            if w["t1"] is None or (j + 1 < len(words) and w["t1"] > words[j + 1]["t0"] + 0.5):
+                w["t1"] = words[j + 1]["t0"] if j + 1 < len(words) else max(w["t0"] + 0.25, end_guess)
+            w["t1"] = max(w["t1"], w["t0"] + 0.05)
+            w["t0"], w["t1"] = float(w["t0"]), float(w["t1"])
+        ln["start"] = float(words[0]["t0"])
+        ln["end"] = float(min(max(words[-1]["t1"], ln["start"] + 0.5), nxt))
+        ln["hold_until"] = float(min(nxt, ln["end"] + hold))
+    return lines
+
+
+def shift_line(ln: dict, new_start: float) -> None:
+    d = new_start - ln["start"]
+    ln["start"] = new_start
+    ln["end"] = (ln.get("end") or ln["start"] - d) + d
+    for w in ln.get("words", []):
+        w["t0"] += d
+        w["t1"] += d
+
+
+def spread_lines(sheet: list[str], duration: float) -> list[dict]:
+    t0, t1 = duration * 0.06, duration * 0.94
+    step = (t1 - t0) / max(1, len(sheet))
+    return finalize_lines([{"start": t0 + i * step, "end": t0 + (i + 0.85) * step, "text": l, "words": []}
+                           for i, l in enumerate(sheet)])
+
+
+def _ts(m) -> float:
+    return int(m.group(1)) * 60 + float(m.group(2).replace(":", "."))
+
+
+def parse_lrc(text: str) -> tuple[list[dict], dict]:
+    entries, tags = [], {}
+    for raw in text.splitlines():
+        tm = LRC_TAG_RE.match(raw)
+        if tm:
+            tags[tm.group(1).lower()] = tm.group(2).strip()
+            continue
+        m = LRC_LINE_RE.match(raw)
+        if not m:
+            continue
+        stamps = [_ts(t) for t in LRC_TS_RE.finditer(m.group(1))]
+        body = m.group(2).strip()
+        words = []
+        if LRC_WORD_RE.search(body):
+            parts = LRC_WORD_RE.split(body)
+            for i in range(1, len(parts) - 2, 3):
+                t = int(parts[i]) * 60 + float(parts[i + 1])
+                for tok in parts[i + 2].split():
+                    words.append({"w": tok, "t0": t, "t1": None})
+            body = re.sub(r"\s+", " ", LRC_WORD_RE.sub("", body)).strip()
+        for st in stamps:
+            if body:
+                entries.append({"start": st, "text": body, "words": [dict(x) for x in words]})
+    return finalize_lines(entries), tags
+
+
+def to_lrc(lines: list[dict], title: str = "", artist: str = "") -> str:
+    def ts(t):
+        t = max(0.0, t)
+        return f"{int(t // 60):02d}:{t % 60:05.2f}"
+    out = []
+    if title:
+        out.append(f"[ti:{title}]")
+    if artist:
+        out.append(f"[ar:{artist}]")
+    for ln in lines:
+        out.append(f"[{ts(ln['start'])}]" + " ".join(f"<{ts(w['t0'])}>{w['w']}" for w in ln["words"]))
+    return "\n".join(out) + "\n"
+
+
+def map_alignment(sheet: list[str], aligned: list[tuple[str, float, float]]) -> tuple[list[dict], int, int]:
+    """Map recognised/aligned word timings back onto the exact words of the lyric sheet."""
+    sheet_words = [(li, tok) for li, line in enumerate(sheet) for tok in line.split()]
+    a_norm = [norm_word(w) for w, _, _ in aligned]
+    s_norm = [norm_word(t) for _, t in sheet_words]
+    timing: list = [None] * len(sheet_words)
+    sm = difflib.SequenceMatcher(a=s_norm, b=a_norm, autojunk=False)
+    for tag, i0, i1, j0, j1 in sm.get_opcodes():
+        if tag == "equal" or (tag == "replace" and i1 - i0 == j1 - j0):
+            for k in range(i1 - i0):
+                timing[i0 + k] = aligned[j0 + k][1:]
+        elif tag == "replace" and j1 > j0:
+            st, en = aligned[j0][1], aligned[j1 - 1][2]
+            n = i1 - i0
+            for k in range(n):
+                timing[i0 + k] = (st + (en - st) * k / n, st + (en - st) * (k + 1) / n)
+    matched = sum(t is not None for t in timing)
+    lines = [{"text": l, "words": []} for l in sheet]
+    for (li, tok), t in zip(sheet_words, timing):
+        lines[li]["words"].append({"w": tok, "t0": t[0] if t else None, "t1": t[1] if t else None})
+    prev_end = 0.0
+    for ln in lines:
+        known = [w["t0"] for w in ln["words"] if w["t0"] is not None]
+        ln["start"] = known[0] if known else prev_end + 0.3
+        if ln["words"][0]["t0"] is None:
+            ln["words"][0]["t0"] = ln["start"]
+        ends = [w["t1"] for w in ln["words"] if w["t1"] is not None]
+        prev_end = max(ends) if ends else ln["start"] + 2.0
+    return finalize_lines(lines), matched, len(sheet_words)
+
+
+# ───────────────────────────── palettes ─────────────────────────────
+
+PALETTES = {
+    "Neon":   {"sky_top": "#05010f", "sky_horizon": "#3a0a5e", "sun": "#ff3d9a", "low": "#1b0b3a",
+               "mid": "#00e5ff", "high": "#ff2bd6", "line": "#7af6ff", "text": "#ffffff", "highlight": "#ff5ad8"},
+    "Sunset": {"sky_top": "#140428", "sky_horizon": "#c2405a", "sun": "#ffb347", "low": "#2a0a2e",
+               "mid": "#ff6f3c", "high": "#ffd23f", "line": "#ffc078", "text": "#fff7ec", "highlight": "#ffd23f"},
+    "Ice":    {"sky_top": "#020814", "sky_horizon": "#0d3b5c", "sun": "#bfefff", "low": "#06162a",
+               "mid": "#3fa9ff", "high": "#e8fbff", "line": "#9fdcff", "text": "#ffffff", "highlight": "#7fd8ff"},
+    "Toxic":  {"sky_top": "#020a04", "sky_horizon": "#0f3d1c", "sun": "#c6ff3d", "low": "#06140a",
+               "mid": "#2dff8a", "high": "#e6ff5a", "line": "#9dffb8", "text": "#ffffff", "highlight": "#c6ff3d"},
+    "Deep Space":  {"sky_top": "#01020a", "sky_horizon": "#0a0f2e", "sun": "#8fb8ff", "low": "#000000",
+                    "mid": "#2f5bff", "high": "#ff4fd8", "line": "#d6e6ff", "text": "#ffffff", "highlight": "#8fd3ff"},
+    "Supernova":   {"sky_top": "#0a0204", "sky_horizon": "#2a0a10", "sun": "#ffd27a", "low": "#000000",
+                    "mid": "#d8401c", "high": "#e0a020", "line": "#fff1d6", "text": "#ffffff", "highlight": "#ffb347"},
+    "Moonlight":   {"sky_top": "#03050c", "sky_horizon": "#1b2638", "sun": "#e8ecf5", "low": "#1a2620",
+                    "mid": "#8c96a2", "high": "#3b4a34", "line": "#8fa3b8", "text": "#f2f4f8", "highlight": "#b8d4ff"},
+    "Blood Moon":  {"sky_top": "#070203", "sky_horizon": "#2a0b0e", "sun": "#ff5a3c", "low": "#261212",
+                    "mid": "#857a7e", "high": "#3d2020", "line": "#7a3a3a", "text": "#fff2ee", "highlight": "#ff6a4a"},
+    "Witching Hour": {"sky_top": "#020604", "sky_horizon": "#0f2a1f", "sun": "#d8ffcf", "low": "#12241a",
+                    "mid": "#84968b", "high": "#2c4a36", "line": "#5fbf8a", "text": "#f0fff4", "highlight": "#7dffb0"},
+    "Bioluminescent": {"sky_top": "#02040a", "sky_horizon": "#0b1d2a", "sun": "#cfe8ff", "low": "#0d1c16",
+                    "mid": "#19e6c8", "high": "#22402f", "line": "#63ffd8", "text": "#f2fffb", "highlight": "#ff4fd8"},
+    "Fairy Ring":  {"sky_top": "#07031a", "sky_horizon": "#2a1450", "sun": "#ffe6a8", "low": "#16101f",
+                    "mid": "#b06cff", "high": "#2f2645", "line": "#ffd36a", "text": "#fff8ee", "highlight": "#ffb347"},
+    "Toadstool":   {"sky_top": "#060308", "sky_horizon": "#2a1a24", "sun": "#ffe9c7", "low": "#18130e",
+                    "mid": "#ff3b2f", "high": "#33301f", "line": "#ffd27a", "text": "#fff6ea", "highlight": "#ff8a3d"},
+    "Spring Meadow": {"sky_top": "#3d7fd6", "sky_horizon": "#cfe6f5", "sun": "#fff2c4", "low": "#1f4a1c",
+                    "mid": "#ff6fa8", "high": "#6fbf3a", "line": "#e8f4ff", "text": "#ffffff", "highlight": "#ffd23f"},
+    "Golden Hour": {"sky_top": "#3a2a6a", "sky_horizon": "#ffb47a", "sun": "#ffd9a0", "low": "#3a3a18",
+                    "mid": "#ff5a4a", "high": "#b5a040", "line": "#ffcf9a", "text": "#fff8ee", "highlight": "#ffe27a"},
+    "Moonflowers": {"sky_top": "#03050f", "sky_horizon": "#14203a", "sun": "#e8eeff", "low": "#0f1d16",
+                    "mid": "#dfe8ff", "high": "#2a4a33", "line": "#8fa8d8", "text": "#f4f7ff", "highlight": "#b9a6ff"},
+    "Outrun":      {"sky_top": "#0b0124", "sky_horizon": "#7a1a6e", "sun": "#ffb347", "low": "#0d0221",
+                    "mid": "#ff2fd0", "high": "#ff2fd0", "line": "#ff3df0", "text": "#ffffff", "highlight": "#2de2ff"},
+    "Etherwave":   {"sky_top": "#0a0620", "sky_horizon": "#5b3f9e", "sun": "#ffd1f5", "low": "#120b2a",
+                    "mid": "#8fa0ff", "high": "#c8a6ff", "line": "#9ad8ff", "text": "#ffffff", "highlight": "#ffc6f0"},
+    "Nightdrive":  {"sky_top": "#050208", "sky_horizon": "#3a0a12", "sun": "#ff6a3d", "low": "#0c0606",
+                    "mid": "#ff3b2f", "high": "#ff8a3d", "line": "#ff2a2a", "text": "#fff2ec", "highlight": "#ffd27a"},
+    "Mono":   {"sky_top": "#000000", "sky_horizon": "#1c1c1c", "sun": "#ffffff", "low": "#0a0a0a",
+               "mid": "#9a9a9a", "high": "#ffffff", "line": "#ffffff", "text": "#ffffff", "highlight": "#ffffff"},
+}
+
+
+SCENES = {  # scene -> (label, palettes that suit it; first is the default)
+    "synthwave": ("Synthwave", ["Neon", "Sunset", "Ice", "Toxic", "Mono"]),
+    "starfield": ("Starfield", ["Deep Space", "Supernova", "Ice", "Mono"]),
+    "graveyard": ("Graveyard", ["Moonlight", "Blood Moon", "Witching Hour", "Mono"]),
+    "mushrooms": ("Mushrooms", ["Bioluminescent", "Fairy Ring", "Toadstool"]),
+    "flowers": ("Flowers", ["Spring Meadow", "Golden Hour", "Moonflowers"]),
+    "road": ("Endless Road", ["Outrun", "Etherwave", "Nightdrive"]),
+}
+
+
+@dataclass
+class Settings:
+    scene: str = "synthwave"           # synthwave | starfield | graveyard
+    mode: str = "waterfall"            # synthwave plane: waterfall | terrain
+    switch_at: list = field(default_factory=list)
+    palette: str = "Neon"
+    title: str = ""
+    artist: str = ""
+    featuring: str = ""                # song details (from the file's tags, editable)
+    album: str = ""
+    year: str = ""
+    genre: str = ""
+    writers: str = ""
+    producers: str = ""
+    label: str = ""
+    font_path: str = ""
+    text_scale: float = 1.0
+    progress_bar: bool = True
+    title_card: bool = True
+    lyric_offset: float = 0.0
+    height_scale: float = 1.0
+    camera_motion: float = 1.0
+    bloom: float = 1.0
+    reactivity: float = 1.0            # starfield/graveyard: how much the scene reacts (0 = still)
+    speed: float = 1.0                 # starfield/graveyard travel speed
+    headstones: bool = True            # graveyard props
+    wisps: bool = True                 # graveyard will-o'-wisps
+    bg_react: float = 1.0              # sky/sun/moon/nebula response to the music (0 = ignores it)
+    bg_anim: bool = True               # clouds drift, stars twinkle, sun stripes scroll
+    cam_kick: float = 1.0              # camera zoom punch / bump on beats (separate from drift)
+    text_pulse: bool = True            # lyric line breathes on the beat
+    underline_word: bool = False       # bar grows under the word being sung (not colour-dependent)
+    stickers: list = field(default_factory=list)   # placed stickers, see stickers.py
+    crowd: bool = False                # silhouette crowd along the bottom, bopping to the music
+    crowd_style: str = "rave"          # rave | concert
+    crowd_rows: int = 2                # 1-3 rows for depth
+    crowd_height: float = 0.26         # front row height, fraction of the frame
+    crowd_bop: float = 1.0             # how much they bop (0 = still)
+    crowd_color: str = "black"         # black | palette
+    credits: bool = False              # credits roll over the last seconds of the video
+    credits_text: str = ""
+    credits_secs: float = 10.0
+    credits_dim: float = 0.6           # how much the scene darkens behind the credits
+    fx_grain: float = 0.0              # output filters, applied to the finished frame
+    fx_vignette: float = 0.0
+    fx_glow: float = 0.0
+    fx_aberration: float = 0.0
+    fx_vhs: float = 0.0
+    fx_flash: float = 0.0
+    fx_grade: str = "none"             # none | warm | cool | bw | sepia | faded | punchy
+    fx_grade_amt: float = 1.0
+
+
+GRADES = [("none", "None"), ("warm", "Warm"), ("cool", "Cool"), ("bw", "Black & white"), ("sepia", "Sepia"),
+          ("faded", "Faded film"), ("punchy", "Punchy")]
+FX_KEYS = ("fx_grain", "fx_vignette", "fx_glow", "fx_aberration", "fx_vhs", "fx_flash")
+FX_PRESETS = {  # name -> values (anything not listed goes to 0 / none)
+    "Film": dict(fx_grain=0.45, fx_vignette=0.45, fx_grade="faded", fx_grade_amt=0.6, fx_glow=0.15),
+    "VHS": dict(fx_vhs=0.7, fx_aberration=0.35, fx_grain=0.3, fx_grade="warm", fx_grade_amt=0.4),
+    "Dreamy": dict(fx_glow=0.7, fx_vignette=0.3, fx_grade="faded", fx_grade_amt=0.5),
+    "Club": dict(fx_flash=0.6, fx_aberration=0.5, fx_grade="punchy", fx_grade_amt=0.8, fx_vignette=0.25),
+    "Noir": dict(fx_grade="bw", fx_grade_amt=1.0, fx_grain=0.5, fx_vignette=0.6),
+}
+
+
+def fx_active(st: Settings) -> bool:
+    return any(getattr(st, k) > 0.001 for k in FX_KEYS) or (st.fx_grade != "none" and st.fx_grade_amt > 0.001)
+
+
+def artist_line(st) -> str:
+    return st.artist + (f" feat. {st.featuring}" if st.featuring and st.artist else st.featuring if st.featuring else "")
+
+
+def default_credits(st) -> str:
+    """Credits template filled from the song details; empty roles are skipped when the roll is drawn."""
+    album = " · ".join(x for x in (st.album, st.year) if x)
+    return (f"# {st.title or 'Thanks for listening'}\n\nPerformed by: {st.artist}\n"
+            f"Featuring: {st.featuring}\nWritten by: {st.writers}\nProduced by: {st.producers}\n"
+            f"Mixed by: \nFrom: {album}\nLabel: {st.label}\nVideo by: \n\nThanks for watching")
+
+
+def mode_at(t: float, settings: Settings, xfade: float = 1.2) -> float:
+    m = 1.0 if settings.mode == "terrain" else 0.0
+    for ts in sorted(settings.switch_at):
+        if t < ts:
+            break
+        target = 1.0 - round(m)
+        x = min(max((t - ts) / xfade, 0.0), 1.0)
+        m = m + (target - m) * (x * x * (3 - 2 * x))
+    return m

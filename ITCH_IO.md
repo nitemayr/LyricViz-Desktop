@@ -1,0 +1,50 @@
+# Publishing LyricViz on itch.io
+
+## 1. Builds
+- Push the repository to GitHub and run **Actions → Build LyricViz** (or push a tag such as `v1.0.0`).
+  It builds Windows, macOS (Apple Silicon) and Linux, and self-tests the Linux build.
+- Automatic uploads: create an itch.io API key (itch.io → Settings → API keys), add it to the GitHub repository as the
+  secret `BUTLER_API_KEY`, and add the repository variable `ITCH_TARGET` = `yourname/lyricviz`.
+  Each tag then uploads to the channels `windows`, `mac` and `linux`, which itch tags with the right platform.
+- Manual alternative: download the artifacts from the Actions run and upload them on the project's Edit page, or use
+  butler yourself: `butler push stage yourname/lyricviz:windows --userversion 1.0.0`.
+- Intel Macs: add `- { os: macos-13, channel: mac-intel, butler: darwin-amd64 }` to the workflow's matrix.
+
+## 2. Project page settings
+- **Kind of project:** Downloadable. **Classification:** Tools.
+- **Pricing:** free, or "No payment" / "Name your own price" (your choice).
+- **Generative AI disclosure:** answer honestly. If the sticker sheets, crowd strips or logo were made with
+  image-generation tools, tick *Graphics*. The app's code was written with an AI assistant, so tick *Code* too
+  if you want to be complete.
+- **Tags:** music, lyrics, music-video, visualizer, audio, video-editing, karaoke.
+
+## 3. Before the first public upload
+- [ ] Put your name (or studio) in `LICENSE` instead of "The LyricViz authors" if you like.
+- [ ] Confirm you have the right to distribute the sticker, crowd and logo artwork.
+- [x] Sneaker stickers edited to drop brand trade dress (round ankle patch, white sole with stripes, side wave stripe, checkerboard slip-on).
+- [ ] FFmpeg is GPL: the download includes its licence and says where its source is. To be thorough, also upload
+      the matching FFmpeg source archive (same version as `ffmpeg -version` in the build) as a separate file on the page.
+
+## 4. Text to paste on the page
+
+**LyricViz turns a song and its lyrics into a square, audio-reactive lyric video, ready for social media.**
+Drop in an MP3, add the lyrics (or let LyricViz read them from the file), pick a scene and press Export.
+
+- Six scenes: Synthwave, Starfield, Graveyard, Mushrooms, Flowers and Endless Road, all reacting to the music
+- Karaoke-style lyrics with word timing, title card, credits roll and 25 bundled fonts
+- 300+ stickers in genre and era sets, a bopping crowd, film/VHS/glow filters
+- Length presets for social platforms, H.264/H.265 export, NVIDIA NVENC when available
+- Colour-blind friendly interface
+- Everything runs on your computer. Free and open source (MIT).
+
+**System requirements:** 64-bit Windows 10/11, macOS 12+ on Apple Silicon, or 64-bit Linux; a graphics card with
+OpenGL 3.3 (any from the last decade); 1 GB free disk space.
+
+**Note:** Whisper-based Auto-align and Detect lyrics are available in the Python (source) version only; this
+download times lyrics with Tap sync, timed .lrc files or lyrics embedded in the MP3.
+
+**First launch:**
+- *Windows:* if SmartScreen says "Windows protected your PC", click **More info → Run anyway** (the app isn't code-signed).
+- *macOS:* right-click LyricViz.app → **Open** → **Open** (the app isn't notarized). If macOS says it's damaged,
+  run `xattr -cr /path/to/LyricViz.app` in Terminal once.
+- *Linux:* unzip and run `./LyricViz`.

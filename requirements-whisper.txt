@@ -1,0 +1,3 @@
+# Optional: auto-align lyrics with Whisper. The app can install these for you.
+stable-ts>=2.17
+demucs
