@@ -1,7 +1,9 @@
 # Builds LyricViz for Windows, macOS (Apple Silicon) and Linux with PyInstaller.
 # - Every run: downloadable build artifacts (Actions tab -> the run -> Artifacts).
-# - Tags like v1.0.1: also pushed to itch.io with butler, if you set the secret BUTLER_API_KEY
+# - Tags like v1.2.0: also pushed to itch.io with butler, if you set the secret BUTLER_API_KEY
 #   and the repository variable ITCH_TARGET (for example  yourname/lyricviz).
+# - Version: __version__ in lyricviz_app/__init__.py. Build number: this workflow's run number, so every build
+#   gets a new one. A tag must match __version__ (v1.2.0 for "1.2.0") or the build stops.
 name: Build LyricViz
 
 on:
@@ -16,7 +18,7 @@ jobs:
       matrix:
         include:
           - { os: windows-latest, channel: windows, butler: windows-amd64 }
-          - { os: macos-14,       channel: mac,     butler: darwin-arm64 }
+          - { os: macos-15,       channel: mac,     butler: darwin-arm64 }
           - { os: ubuntu-22.04,   channel: linux,   butler: linux-amd64 }
     runs-on: ${{ matrix.os }}
     env:
@@ -33,6 +35,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libegl1 libgl1 libgl1-mesa-dri libxkbcommon0 libxkbcommon-x11-0 \
             libxcb-cursor0 libfontconfig1 libdbus-1-3
+      - name: Version and build number
+        shell: bash
+        run: |
+          VERSION=$(python -c "import re;print(re.search(r'__version__ = \"([^\"]+)\"', open('lyricviz_app/__init__.py').read()).group(1))")
+          if [[ "$GITHUB_REF" == refs/tags/v* && "${GITHUB_REF_NAME#v}" != "$VERSION" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match __version__ $VERSION in lyricviz_app/__init__.py"
+            exit 1
+          fi
+          printf 'BUILD = "%s"\nCOMMIT = "%s"\n' "$GITHUB_RUN_NUMBER" "${GITHUB_SHA::7}" > lyricviz_app/_build.py
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "LyricViz $VERSION build $GITHUB_RUN_NUMBER (${GITHUB_SHA::7})"
       - name: Install Python packages
         run: pip install -r requirements.txt pyinstaller
       - name: Build
@@ -51,7 +64,7 @@ jobs:
           cp -R licenses stage/
       - uses: actions/upload-artifact@v4
         with:
-          name: LyricViz-${{ matrix.channel }}
+          name: LyricViz-${{ env.VERSION }}-build${{ github.run_number }}-${{ matrix.channel }}
           path: stage/
       - name: Push to itch.io
         if: startsWith(github.ref, 'refs/tags/v') && env.BUTLER_API_KEY != '' && env.ITCH_TARGET != ''
@@ -60,4 +73,4 @@ jobs:
           curl -L -o butler.zip "https://broth.itch.zone/butler/${{ matrix.butler }}/LATEST/archive/default"
           unzip -o -q butler.zip -d butler
           chmod +x butler/butler* || true
-          ./butler/butler push stage "$ITCH_TARGET:${{ matrix.channel }}" --userversion "${GITHUB_REF_NAME#v}"
+          ./butler/butler push stage "$ITCH_TARGET:${{ matrix.channel }}" --userversion "$VERSION"

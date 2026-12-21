@@ -1,14 +1,23 @@
 # Publishing LyricViz on itch.io
 
 ## 1. Builds
-- Push the repository to GitHub and run **Actions → Build LyricViz** (or push a tag such as `v1.0.0`).
+- Push the repository to GitHub and run **Actions → Build LyricViz** (or push a tag such as `v1.2.0`).
   It builds Windows, macOS (Apple Silicon) and Linux, and self-tests the Linux build.
 - Automatic uploads: create an itch.io API key (itch.io → Settings → API keys), add it to the GitHub repository as the
   secret `BUTLER_API_KEY`, and add the repository variable `ITCH_TARGET` = `yourname/lyricviz`.
   Each tag then uploads to the channels `windows`, `mac` and `linux`, which itch tags with the right platform.
 - Manual alternative: download the artifacts from the Actions run and upload them on the project's Edit page, or use
-  butler yourself: `butler push stage yourname/lyricviz:windows --userversion 1.0.0`.
-- Intel Macs: add `- { os: macos-13, channel: mac-intel, butler: darwin-amd64 }` to the workflow's matrix.
+  butler yourself: `butler push stage yourname/lyricviz:windows --userversion 1.2.0`.
+- Intel Macs: add `- { os: macos-15-intel, channel: mac-intel, butler: darwin-amd64 }` to the workflow's matrix (GitHub drops Intel Mac runners when macOS 15 is retired, expected fall 2027).
+
+## Releasing a new version
+1. Set `__version__` in `lyricviz_app/__init__.py` (for example `"1.2.1"` for fixes, `"1.3.0"` for new features).
+2. Add a section for it at the top of `CHANGELOG.md` (paste it into an itch.io devlog post too, if you like).
+3. Commit and push. Every Actions run gets the next build number automatically; the downloads are named like
+   `LyricViz-1.2.0-build57-windows`.
+4. To release: create the tag `v` + the version (`v1.2.0`). In GitHub Desktop: History → right-click the commit →
+   Create Tag, then Push origin. Or on github.com: Releases → Draft a new release → choose a tag → type `v1.2.0`.
+   A tag that doesn't match `__version__` stops the build, so a mislabeled release can't reach itch.io.
 
 ## 2. Project page settings
 - **Kind of project:** Downloadable. **Classification:** Tools.

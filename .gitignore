@@ -4,3 +4,4 @@ build/
 dist/
 stage/
 *.partial.mp4
+lyricviz_app/_build.py

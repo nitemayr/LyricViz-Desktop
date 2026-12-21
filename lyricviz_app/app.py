@@ -271,7 +271,8 @@ class PreviewView(QLabel):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("LyricViz")
+        from . import version_string
+        self.setWindowTitle(f"LyricViz {version_string()}")
         self.resize(1400, 860)
         self.setAcceptDrops(True)
 
@@ -1048,7 +1049,7 @@ class MainWindow(QMainWindow):
 
     def show_about(self):
         from PySide6.QtWidgets import QDialog, QDialogButtonBox, QTextBrowser
-        from . import __version__
+        from . import version_string
         dlg = QDialog(self)
         dlg.setWindowTitle("About LyricViz")
         dlg.resize(720, 640)
@@ -1057,7 +1058,8 @@ class MainWindow(QMainWindow):
         logo = QLabel()
         logo.setPixmap(QPixmap(str(Path(__file__).resolve().parent / "icons" / "icon_128.png")))
         top.addWidget(logo)
-        info = QLabel(f"<h2>LyricViz {__version__}</h2>"
+        info = QLabel(f"<h2>LyricViz {version_string()}</h2>"
+                      + (f"<small>{version_string(long=True)}</small><br>" if "commit" in version_string(True) else "") +
                       "Turns a song and its lyrics into a square, audio-reactive lyric video.<br>"
                       "Released under the MIT licence. Bundled components keep their own licences (below).")
         info.setWordWrap(True)
@@ -2629,9 +2631,9 @@ def _install_crash_log():
     def hook(etype, value, tb):
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
         path = logs_dir() / f"crash-{stamp}.log"
-        from . import __version__
+        from . import version_string
         try:
-            path.write_text(f"LyricViz {__version__} on {sys.platform}\n\n"
+            path.write_text(f"LyricViz {version_string(long=True)} on {sys.platform}\n\n"
                             + "".join(traceback.format_exception(etype, value, tb)), encoding="utf-8")
         except Exception:
             pass
@@ -2653,6 +2655,8 @@ def selftest(out_path: str | None = None) -> int:
     y = core.decode_mono(demo / "demo_song.mp3")
     a = core.analyze(y, 30)
     lines, _ = core.parse_lrc((demo / "demo_song.lrc").read_text(encoding="utf-8"))
+    from . import version_string
+    print("LyricViz", version_string(long=True), flush=True)
     r = FrameRenderer(360)
     print("renderer:", r.gl.ctx.info.get("GL_RENDERER"), flush=True)
     for scene in SCENES:
