@@ -723,6 +723,13 @@ class MainWindow(QMainWindow):
                                     ("check", "headstones", "Stage light beams"),
                                     ("check", "wisps", "Sound rings from the subs"),
                                     ("hint", "Put a band in front of the stacks on the Performers tab.")]),
+                ("Etherwave Storm", [("hint", "The Synthwave ground under a storm: lightning strikes on the song's "
+                                              "biggest beats and the rain gets heavier when the music is louder."),
+                                     ("slider", "reactivity", "Ground reacts to the music", 0.0, 2.0),
+                                     ("slider", "height_scale", "Wave height", 0.3, 2.0),
+                                     ("slider", "speed", "Rain speed", 0.2, 2.5),
+                                     ("check", "headstones", "Lightning on the biggest beats"),
+                                     ("check", "wisps", "Rain")]),
                 ("Stage", [("hint", "A stage with a lighting truss, the speaker stacks pushed back to the corners, "
                                     "and room for performers: add them on the Performers tab."),
                            ("slider", "reactivity", "Cones pump with the music", 0.0, 2.0),
@@ -1972,6 +1979,13 @@ class MainWindow(QMainWindow):
         self.st_beat = QSlider(Qt.Horizontal)
         self.st_beat.setRange(0, 200)
         self.st_beat.valueChanged.connect(lambda v: self._edit_sticker(beat=v / 100))
+        self.st_dir = QComboBox()
+        for k, label in stickers.DIRECTIONS:
+            self.st_dir.addItem(label, k)
+        self.st_dir.currentIndexChanged.connect(lambda _i: self._edit_sticker(dir=self.st_dir.currentData()))
+        self.st_anim_note = QLabel("")
+        self.st_anim_note.setObjectName("muted")
+        self.st_anim_note.setWordWrap(True)
         ed.addWidget(QLabel("Appears at"), 0, 0)
         ed.addWidget(self.st_start, 0, 1)
         ed.addWidget(st_here, 0, 2)
@@ -1987,8 +2001,13 @@ class MainWindow(QMainWindow):
         ed.addWidget(self.st_motion, 5, 1, 1, 2)
         ed.addWidget(QLabel("Out"), 6, 0)
         ed.addWidget(self.st_out, 6, 1, 1, 2)
-        ed.addWidget(QLabel("Bounce on beat"), 7, 0)
+        self.st_beat_lbl = QLabel("Bounce on beat")
+        ed.addWidget(self.st_beat_lbl, 7, 0)
         ed.addWidget(self.st_beat, 7, 1, 1, 2)
+        self.st_dir_lbl = QLabel("Direction")
+        ed.addWidget(self.st_dir_lbl, 8, 0)
+        ed.addWidget(self.st_dir, 8, 1, 1, 2)
+        ed.addWidget(self.st_anim_note, 9, 0, 1, 3)
         self.st_editor = QWidget()
         self.st_editor.setLayout(ed)
         pl.addWidget(self.st_editor)
@@ -2051,9 +2070,14 @@ class MainWindow(QMainWindow):
         # start just before the playhead so the sticker is fully in (not mid pop-in) on the frame you're looking at
         start = max(0.0, self.t - stickers.IN_DUR - 0.05)
         length = min(6.0, max(0.8, self._dur() - start))
+        dropped = x is not None
         if x is None:
             x, y = self._free_spot(self.t)
-        st = stickers.new_sticker(sid, start, x, y, length=length)
+        # dropped on the preview: walk along where it was dropped; clicked: along the bottom
+        st = stickers.new_sticker(sid, start, x, y if (dropped or not stickers.is_animated(sid)) else None, length=length)
+        if stickers.is_animated(sid):
+            st["start"] = round(max(0.0, self.t - 0.6), 2)    # already walking in at the playhead
+            st["end"] = round(min(st["start"] + 8.0, self._dur()), 2)
         self.settings.stickers.append(st)
         self._stickers_changed(select=st)
         set_status(self.stk_status, "ok", f"Added {stickers.sticker_label(sid)}, on screen {fmt(st['start'])} → "
@@ -2062,7 +2086,7 @@ class MainWindow(QMainWindow):
 
     def _free_spot(self, t):
         """The scatter spot furthest from any sticker already on screen at t."""
-        busy = [stickers.transform(s_, t, 0, 0) for s_ in self.settings.stickers]
+        busy = [stickers.transform(s_, t, 0, 0, self.analysis) for s_ in self.settings.stickers]
         busy = [(b[0], b[1]) for b in busy if b]
         spots = stickers.SCATTER[:6] + [(0.5, 0.72)]
         if not busy:
@@ -2076,7 +2100,10 @@ class MainWindow(QMainWindow):
         new = stickers.scatter_set(s["id"], max(0.0, self.t - stickers.IN_DUR - 0.05), length=6.0)
         self.settings.stickers.extend(new)
         self._stickers_changed(select=new[0] if new else None)
-        if new:
+        if new and s.get("animated"):
+            set_status(self.stk_status, "ok", f"Added the {s['title']} set: {len(new)} characters walking across one "
+                                              f"after another from {fmt(new[0]['start'])}. Press Play to watch.")
+        elif new:
             set_status(self.stk_status, "ok", f"Added the {s['title']} set ({len(new)} stickers), popping in from "
                                               f"{fmt(new[0]['start'])}. Press Play to see them arrive.")
         self._dirty = True
@@ -2125,8 +2152,34 @@ class MainWindow(QMainWindow):
         for combo, key in ((self.st_in, "in"), (self.st_motion, "motion"), (self.st_out, "out")):
             combo.setCurrentIndex(max(combo.findData(st.get(key)), 0))
         self.st_beat.setValue(int(st.get("beat", 1.0) * 100))
+        self.st_dir.setCurrentIndex(max(self.st_dir.findData(st.get("dir", "right")), 0))
         self._loading_sticker = False
+        self._sticker_motion_ui(st)
         self._dirty = True
+
+    def _sticker_motion_ui(self, st):
+        """Direction and an explanation only where they apply: crossing motions and animated characters."""
+        m = st.get("motion")
+        crossing = m in stickers.CROSSING
+        self.st_dir_lbl.setVisible(crossing or m == "dance")
+        self.st_dir.setVisible(crossing or m == "dance")
+        self.st_dir.setToolTip("Dance in place: which way it faces first" if m == "dance" else "")
+        self.st_beat_lbl.setText("Hop and bop height" if m in ("hop", "dance") else
+                                 "Steps lock to the beat" if m in ("walk", "run") else "Bounce on beat")
+        notes = {"walk": "Walks across the screen once while it's on screen: a longer time on screen walks slower. "
+                         "Its steps lock to the song's beat (slider at 0 turns that off).",
+                 "run": "Runs across the screen once while it's on screen: a longer time on screen runs slower. "
+                        "Characters without running frames run with their walk.",
+                 "hop": "Hops across the screen once, one hop per beat, landing on the beat. The song's biggest beats "
+                        "get the biggest hops.",
+                 "dance": "Stays where you put it, turns to face the other way every beat and bops; on the song's "
+                          "biggest beats, characters with a jump pose jump."}
+        txt = notes.get(m, "")
+        if not txt and stickers.is_animated(st["id"]):
+            txt = "ℹ An animated character: pick Walk across, Run across, Hop across to the beat or Dance in place " \
+                  "to bring it to life."
+        self.st_anim_note.setText(txt)
+        self.st_anim_note.setVisible(bool(txt))
 
     def _edit_sticker(self, **kw):
         if getattr(self, "_loading_sticker", False):
@@ -2144,6 +2197,8 @@ class MainWindow(QMainWindow):
             self._stickers_changed(select=st)
             return
         st.update(kw)
+        if "motion" in kw:
+            self._sticker_motion_ui(st)
         r = self.settings.stickers.index(st)
         self.placed.item(r, 1).setText(fmt(st["end"]))
         self._update_marks()
@@ -2495,7 +2550,7 @@ class MainWindow(QMainWindow):
         sts = self.settings.stickers
         hits = []
         for i, st in enumerate(sts):
-            tr = stickers.transform(st, self.t, 0.0, 0.0)
+            tr = stickers.transform(st, self.t, 0.0, 0.0, self.analysis)
             if tr and abs(tr[0] - x) < st.get("size", 0.2) * 0.5 and abs(tr[1] - y) < st.get("size", 0.2) * 0.5:
                 hits.append(i)
         if hits:
@@ -2689,7 +2744,7 @@ class MainWindow(QMainWindow):
         if not (0 <= i < len(self.settings.stickers)) or self.tabs.currentWidget() is not self._stickers_tab:
             return
         st = self.settings.stickers[i]
-        tr = stickers.transform(st, self.t, 0.0, 0.0)
+        tr = stickers.transform(st, self.t, 0.0, 0.0, self.analysis)
         if not tr:
             return
         S = img.width()

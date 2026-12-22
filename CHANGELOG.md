@@ -14,6 +14,12 @@ Running from source shows "(dev)" instead.
   the stage on the preview, and give each a move: bounce, sway, step side to side, pace the stage, rock out, jump
   on big hits, play along or stand still. Moves follow the song's beats (calmer in quiet parts) or a fixed tempo.
   Drawn as is, in neon palette colours, or as dark silhouettes.
+- **Etherwave Storm** look: the Synthwave ground under storm clouds, lightning on the song's biggest beats
+  (lighting up the clouds and the ground), and rain that gets heavier when the music is louder. Palettes:
+  Etherwave Storm, Thunderhead, Violet Rain.
+- **Animated stickers:** Monsters, Zombies and Nerds (12 characters with walk, run and jump frames). Walk across,
+  run across, hop across one hop per beat, or dance in place (turning every beat, jumping on the big ones).
+  Steps lock to the song's beat; add a whole set for a parade.
 - **Whisper in the packaged app:** Install Whisper (on the Sync tab) downloads a private Python with Whisper,
   PyTorch (GPU build for NVIDIA cards) and Demucs; Use existing Python points it at one you already have.
 - Whisper finds LyricViz's own FFmpeg, so it no longer needs FFmpeg installed separately.

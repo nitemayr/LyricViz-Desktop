@@ -2,8 +2,11 @@
 
 A placed sticker is a plain dict stored in Settings.stickers:
   {"id": "90s-03-1", "start": 12.0, "end": 16.0, "x": 0.15, "y": 0.7, "size": 0.2, "rot": -8,
-   "in": "pop", "motion": "float", "out": "pop", "beat": 1.0}
+   "in": "pop", "motion": "float", "out": "pop", "beat": 1.0, "dir": "right"}
 x/y are the centre as a fraction of the frame; size is the longer side as a fraction of the frame.
+Animated stickers (sets with "animated": true) have frames: walk (and for some, run, air and land). Their motions
+walk, run and hop cross the screen once while the sticker is on screen (dir: right or left); dance stays put.
+Steps and hops follow the song's beat clock (see performers.beat_clock).
 Everything is a pure function of time, so preview and export match exactly.
 """
 from __future__ import annotations
@@ -26,7 +29,10 @@ IN_STYLES = [("pop", "Pop"), ("fade", "Fade"), ("drop", "Drop & bounce"), ("slid
 OUT_STYLES = [("pop", "Pop"), ("fade", "Fade"), ("slide-left", "Slide out left"), ("slide-right", "Slide out right"),
               ("slide-down", "Slide down"), ("spin", "Spin out"), ("none", "Cut")]
 MOTIONS = [("still", "Still"), ("float", "Float"), ("wobble", "Wobble"), ("spin", "Slow spin"),
-           ("drift", "Drift across"), ("shake", "Shake")]
+           ("drift", "Drift across"), ("shake", "Shake"), ("walk", "Walk across"), ("run", "Run across"),
+           ("hop", "Hop across to the beat"), ("dance", "Dance in place")]
+CROSSING = ("walk", "run", "hop")          # these go from one edge of the screen to the other
+DIRECTIONS = [("right", "Left to right →"), ("left", "← Right to left")]
 IN_DUR, OUT_DUR = 0.45, 0.35
 
 # Places around the edges that keep clear of the lyrics (top-centre band)
@@ -45,11 +51,16 @@ def library() -> dict:
     return idx
 
 
+def is_animated(sid: str) -> bool:
+    hit = library()["by_id"].get(sid)
+    return bool(hit and hit[0].get("frames"))
+
+
 def sets_for(genre: str | None = None, era: str | None = None) -> list[dict]:
     """Sets matching a genre (plus the 'works with anything' sets last) and/or era."""
     out, anyset = [], []
     for s in library()["sets"]:
-        if era and s["era"] != era:
+        if era and s["era"] != era and s["era"] != "Any era":
             continue
         if not genre or genre in s["genres"]:
             out.append(s)
@@ -95,6 +106,8 @@ def sticker_label(sid: str) -> str:
     if not hit:
         return sid
     st, s = hit
+    if st.get("name"):
+        return f"{st['name']} (animated)" if st.get("frames") else st["name"]
     return f"{s['title']} #{sid.rsplit('-', 1)[-1]}"
 
 
@@ -107,9 +120,22 @@ def image(sid: str) -> QImage | None:
     return None if img.isNull() else img
 
 
-def new_sticker(sid: str, t: float, x=0.5, y=0.7, length=6.0, **kw) -> dict:
+@lru_cache(maxsize=256)
+def frame_image(rel: str) -> QImage | None:
+    img = QImage(str(DIR / rel))
+    return None if img.isNull() else img
+
+
+def new_sticker(sid: str, t: float, x=0.5, y=None, length=6.0, **kw) -> dict:
+    """y left out: 0.7, or the walking line along the bottom (0.86) for animated characters."""
+    anim = is_animated(sid)
+    if y is None:
+        y = 0.86 if anim else 0.7
     d = {"id": sid, "start": round(t, 2), "end": round(t + length, 2), "x": x, "y": y, "size": 0.2, "rot": 0.0,
-         "in": "pop", "motion": "float", "out": "pop", "beat": 1.0}
+         "in": "pop", "motion": "float", "out": "pop", "beat": 1.0, "dir": "right"}
+    if anim:                 # animated characters walk (or run) across by default
+        meta = library()["by_id"][sid][0]
+        d.update({"motion": meta.get("default_motion", "walk"), "in": "none", "out": "none", "size": 0.2})
     d.update(kw)
     return d
 
@@ -120,6 +146,9 @@ def scatter_set(set_id: str, t: float, length=4.0, stagger=0.18, seed=None) -> l
     if not s:
         return []
     rnd = random.Random(seed if seed is not None else f"{set_id}{t:.2f}")
+    if s.get("animated"):    # a parade: one after another along the bottom, all the same way
+        return [new_sticker(st["id"], t + i * 1.6, 0.5, 0.86, max(length, 9.0), size=0.19 - 0.01 * (i % 2))
+                for i, st in enumerate(s["stickers"])]
     motions = ["float", "wobble", "float", "shake", "wobble", "float", "spin", "float"]
     out = []
     for i, st in enumerate(s["stickers"][:len(SCATTER)]):
@@ -162,12 +191,109 @@ def _phase(st: dict) -> float:
     return h[0] / 255 * math.tau
 
 
-def transform(st: dict, t: float, beat: float, bass: float):
+def _clock(analysis, t: float) -> float:
+    from . import performers           # the same beat clock the performers use
+    return performers.beat_clock(analysis, t, None) if analysis is not None else t * 2.0
+
+
+def _hit(analysis, n: int) -> float:
+    from . import performers
+    return performers.hit_strength(analysis, None, n) if analysis is not None else (1.0 if n % 4 == 0 else 0.0)
+
+
+def _sprite(st: dict) -> tuple[dict | None, float, float]:
+    """(index entry, width, height as fractions of the frame) for an animated sticker."""
+    hit = library()["by_id"].get(st["id"])
+    meta = hit[0] if hit else None
+    if not meta or not meta.get("frames"):
+        return None, 0.0, 0.0
+    k = st.get("size", 0.2) / max(meta["w"], meta["h"])
+    return meta, meta["w"] * k, meta["h"] * k
+
+
+def _cycle(frames: list, cycles: float) -> str:
+    return frames[int(math.floor((cycles % 1.0) * len(frames))) % len(frames)]
+
+
+def animate(st: dict, t: float, analysis=None) -> dict | None:
+    """Walk / run / hop / dance state at t: x, y offset (dy, up), frame, mirror, squash; None for other motions."""
+    m = st.get("motion")
+    if m not in ("walk", "run", "hop", "dance"):
+        return None
+    meta, w, h = _sprite(st)
+    frames = (meta or {}).get("frames", {})
+    walk = frames.get("walk") or [None]
+    run = frames.get("run") or walk
+    s, e = st["start"], st["end"]
+    left = st.get("dir", "right") == "left"
+    amt = st.get("beat", 1.0)
+    w = w or st.get("size", 0.2)
+    h = h or st.get("size", 0.2)
+    out = {"x": st["x"], "dy": 0.0, "frame": walk[0], "mirror": left, "sx": 1.0, "sy": 1.0}
+    B = _clock(analysis, t)
+    if m in CROSSING:
+        x0, x1 = -w / 2 - 0.01, 1 + w / 2 + 0.01
+        if left:
+            x0, x1 = x1, x0
+    if m in ("walk", "run"):
+        p = (t - s) / max(e - s, 0.1)
+        out["x"] = x0 + (x1 - x0) * p
+        speed = abs(x1 - x0) / max(e - s, 0.1)                       # frame widths per second
+        stride = (meta or {}).get("stride", 0.5) * w * (1.4 if m == "run" else 1.0)
+        cps = speed / max(stride, 1e-4)                                # gait cycles per second that don't slide
+        if analysis is not None and amt > 0:                           # lock the steps to the beat
+            bps = max(_clock(analysis, t + 0.5) - _clock(analysis, t - 0.5), 0.5)
+            want = bps / max(cps, 1e-3)                                # beats per cycle
+            bpc = min((0.5, 1.0, 2.0, 4.0, 8.0), key=lambda c: abs(math.log(c / want)))
+            cyc = (B - _clock(analysis, s)) / bpc
+        else:
+            cyc = (t - s) * cps
+        out["frame"] = _cycle(run if m == "run" else walk, cyc)
+        if meta is None:                                               # a plain sticker: bob along
+            out["dy"] = abs(math.sin(cyc * math.pi * 2)) * 0.15 * h
+    elif m == "hop":
+        b0, b1 = _clock(analysis, s), _clock(analysis, e)
+        n_hops = max(1, int(math.floor(b1 - b0)))
+        rel = min(max(B - b0, 0.0), n_hops)
+        n, ph = int(math.floor(rel)), rel - math.floor(rel)
+        if n >= n_hops:
+            n, ph = n_hops - 1, 1.0
+        lift = 0.18                                                    # on the ground: squash, then take off
+        q = 0.0 if ph < lift else (ph - lift) / (1 - lift)
+        prog = (n + q * q * (3 - 2 * q)) / n_hops
+        out["x"] = x0 + (x1 - x0) * prog
+        big = _hit(analysis, int(math.floor(B)))
+        height = h * (0.35 + 0.35 * big) * amt
+        out["dy"] = height * math.sin(math.pi * q)
+        if ph < lift:
+            k = 1 - ph / lift
+            out["sy"], out["sx"] = 1 - 0.14 * k * amt, 1 + 0.08 * k * amt
+            out["frame"] = frames.get("land", [None])[0] or walk[n % len(walk)]
+        else:
+            out["frame"] = frames.get("air", [None])[0] or walk[(n + 1) % len(walk)]
+    else:  # dance in place: face the other way every beat, bop, a new pose each beat, jump on big hits
+        n, ph = int(math.floor(B)), B - math.floor(B)
+        out["mirror"] = left != (n % 2 == 1)
+        hitk = math.exp(-ph * 6.0)
+        out["sy"], out["sx"] = 1 - 0.09 * hitk * amt, 1 + 0.05 * hitk * amt
+        out["dy"] = 0.08 * h * amt * math.sin(math.pi * min(ph * 1.4, 1.0))
+        out["frame"] = walk[n % len(walk)]
+        if _hit(analysis, n) > 0.85 and frames.get("air"):
+            out["frame"] = frames["air"][0]
+            out["dy"] = 0.3 * h * amt * math.sin(math.pi * min(ph * 1.3, 1.0))
+    return out
+
+
+def transform(st: dict, t: float, beat: float, bass: float, analysis=None):
     """(x, y, scale, rotation_deg, alpha) at time t, or None when the sticker isn't on screen."""
     s, e = st["start"], st["end"]
     if t < s or t > e:
         return None
     x, y, sc, rot, a = st["x"], st["y"], 1.0, st.get("rot", 0.0), 1.0
+    an = animate(st, t, analysis)
+    if an is not None:
+        x = an["x"]
+        y -= an["dy"]
     ph = _phase(st)
     # entrance
     k = min((t - s) / IN_DUR, 1.0)
@@ -224,19 +350,22 @@ def transform(st: dict, t: float, beat: float, bass: float):
         y += math.sin(life * 1.3 + ph) * 0.01
     elif m == "shake":
         rot += math.sin(life * 31 + ph) * 6 * (0.3 + beat)
-    # beat bounce on top of any motion
+    # beat bounce on top of any motion (walkers, hoppers and dancers move to the beat already)
     amt = st.get("beat", 1.0)
-    sc *= 1 + beat * 0.16 * amt + bass * 0.05 * amt
+    if an is None:
+        sc *= 1 + beat * 0.16 * amt + bass * 0.05 * amt
     return x, y, sc, rot, a
 
 
-def draw(p: QPainter, size: int, t: float, beat: float, bass: float, stickers: list, selected: int = -1):
+def draw(p: QPainter, size: int, t: float, beat: float, bass: float, stickers: list, selected: int = -1,
+         analysis=None):
     p.setRenderHint(QPainter.SmoothPixmapTransform)
     for i, st in enumerate(stickers):
-        tr = transform(st, t, beat, bass)
+        tr = transform(st, t, beat, bass, analysis)
         if not tr:
             continue
-        img = image(st["id"])
+        an = animate(st, t, analysis)
+        img = frame_image(an["frame"]) if an and an.get("frame") else image(st["id"])
         if img is None:
             continue
         x, y, sc, rot, a = tr
@@ -246,8 +375,17 @@ def draw(p: QPainter, size: int, t: float, beat: float, bass: float, stickers: l
         k = longest / max(img.width(), img.height())
         w, h = img.width() * k, img.height() * k
         p.save()
-        p.translate(x * size, y * size)
-        p.rotate(rot)
         p.setOpacity(a)
-        p.drawImage(QRectF(-w / 2, -h / 2, w, h), img)
+        if an:
+            meta = library()["by_id"].get(st["id"], ({},))[0]
+            feet = meta.get("feet", 1.0) if meta.get("frames") else 0.5
+            # squash and mirror about the feet, so landings press into the ground
+            p.translate(x * size, y * size + (feet - 0.5) * h)
+            p.rotate(rot)
+            p.scale(an["sx"] * (-1 if an["mirror"] else 1), an["sy"])
+            p.drawImage(QRectF(-w / 2, -feet * h, w, h), img)
+        else:
+            p.translate(x * size, y * size)
+            p.rotate(rot)
+            p.drawImage(QRectF(-w / 2, -h / 2, w, h), img)
         p.restore()

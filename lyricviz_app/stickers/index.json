@@ -165,6 +165,11 @@
    "id": "genres",
    "title": "Genre classics",
    "era": "Timeless"
+  },
+  {
+   "id": "animated",
+   "title": "Animated",
+   "era": "Any era"
   }
  ],
  "sets": [
@@ -2508,6 +2513,368 @@
      "file": "genres/genres-10-8.png",
      "w": 114,
      "h": 85
+    }
+   ]
+  },
+  {
+   "id": "anim-monsters",
+   "pack": "animated",
+   "era": "Any era",
+   "title": "Monsters (animated)",
+   "genres": [
+    "any"
+   ],
+   "animated": true,
+   "stickers": [
+    {
+     "id": "anim-monsters-turtle",
+     "name": "Spiky turtle",
+     "file": "anim/monsters/turtle-walk1.png",
+     "w": 188,
+     "h": 147,
+     "stride": 0.45,
+     "frames": {
+      "walk": [
+       "anim/monsters/turtle-walk1.png",
+       "anim/monsters/turtle-walk2.png",
+       "anim/monsters/turtle-walk3.png",
+       "anim/monsters/turtle-walk4.png",
+       "anim/monsters/turtle-walk5.png"
+      ]
+     },
+     "feet": 0.9728
+    },
+    {
+     "id": "anim-monsters-trekker",
+     "name": "Horned trekker",
+     "file": "anim/monsters/trekker-walk1.png",
+     "w": 168,
+     "h": 200,
+     "stride": 0.6,
+     "frames": {
+      "walk": [
+       "anim/monsters/trekker-walk1.png",
+       "anim/monsters/trekker-walk2.png",
+       "anim/monsters/trekker-walk3.png",
+       "anim/monsters/trekker-walk4.png",
+       "anim/monsters/trekker-walk5.png"
+      ]
+     },
+     "feet": 0.98
+    },
+    {
+     "id": "anim-monsters-crab",
+     "name": "Hermit crab",
+     "file": "anim/monsters/crab-walk1.png",
+     "w": 169,
+     "h": 139,
+     "stride": 0.4,
+     "frames": {
+      "walk": [
+       "anim/monsters/crab-walk1.png",
+       "anim/monsters/crab-walk2.png",
+       "anim/monsters/crab-walk3.png",
+       "anim/monsters/crab-walk4.png",
+       "anim/monsters/crab-walk5.png",
+       "anim/monsters/crab-walk6.png"
+      ]
+     },
+     "feet": 0.9712
+    },
+    {
+     "id": "anim-monsters-dino",
+     "name": "Horned dino",
+     "file": "anim/monsters/dino-walk1.png",
+     "w": 186,
+     "h": 134,
+     "stride": 0.45,
+     "frames": {
+      "walk": [
+       "anim/monsters/dino-walk1.png",
+       "anim/monsters/dino-walk2.png",
+       "anim/monsters/dino-walk3.png",
+       "anim/monsters/dino-walk4.png",
+       "anim/monsters/dino-walk5.png",
+       "anim/monsters/dino-walk6.png"
+      ]
+     },
+     "feet": 0.9701
+    }
+   ]
+  },
+  {
+   "id": "anim-zombies",
+   "pack": "animated",
+   "era": "Any era",
+   "title": "Zombies (animated)",
+   "genres": [
+    "punk",
+    "pop-punk",
+    "rock",
+    "metal",
+    "emo",
+    "any"
+   ],
+   "animated": true,
+   "stickers": [
+    {
+     "id": "anim-zombies-mohawk",
+     "name": "Mohawk zombie",
+     "file": "anim/zombies/mohawk-walk1.png",
+     "w": 120,
+     "h": 174,
+     "stride": 0.6,
+     "frames": {
+      "walk": [
+       "anim/zombies/mohawk-walk1.png",
+       "anim/zombies/mohawk-walk2.png",
+       "anim/zombies/mohawk-walk3.png",
+       "anim/zombies/mohawk-walk4.png",
+       "anim/zombies/mohawk-walk5.png"
+      ],
+      "run": [
+       "anim/zombies/mohawk-run1.png",
+       "anim/zombies/mohawk-run2.png",
+       "anim/zombies/mohawk-run3.png",
+       "anim/zombies/mohawk-run4.png"
+      ],
+      "air": [
+       "anim/zombies/mohawk-air1.png"
+      ],
+      "land": [
+       "anim/zombies/mohawk-land1.png"
+      ]
+     },
+     "feet": 0.9598
+    },
+    {
+     "id": "anim-zombies-greenhair",
+     "name": "Green-haired zombie",
+     "file": "anim/zombies/greenhair-walk1.png",
+     "w": 128,
+     "h": 194,
+     "stride": 0.6,
+     "frames": {
+      "walk": [
+       "anim/zombies/greenhair-walk1.png",
+       "anim/zombies/greenhair-walk2.png",
+       "anim/zombies/greenhair-walk3.png",
+       "anim/zombies/greenhair-walk4.png",
+       "anim/zombies/greenhair-walk5.png"
+      ],
+      "run": [
+       "anim/zombies/greenhair-run1.png",
+       "anim/zombies/greenhair-run2.png",
+       "anim/zombies/greenhair-run3.png",
+       "anim/zombies/greenhair-run4.png"
+      ],
+      "air": [
+       "anim/zombies/greenhair-air1.png"
+      ],
+      "land": [
+       "anim/zombies/greenhair-land1.png"
+      ]
+     },
+     "feet": 0.9639
+    },
+    {
+     "id": "anim-zombies-bruiser",
+     "name": "Big zombie",
+     "file": "anim/zombies/bruiser-walk1.png",
+     "w": 157,
+     "h": 158,
+     "stride": 0.55,
+     "frames": {
+      "walk": [
+       "anim/zombies/bruiser-walk1.png",
+       "anim/zombies/bruiser-walk2.png",
+       "anim/zombies/bruiser-walk3.png",
+       "anim/zombies/bruiser-walk4.png",
+       "anim/zombies/bruiser-walk5.png",
+       "anim/zombies/bruiser-walk6.png"
+      ],
+      "run": [
+       "anim/zombies/bruiser-run1.png",
+       "anim/zombies/bruiser-run2.png",
+       "anim/zombies/bruiser-run3.png",
+       "anim/zombies/bruiser-run4.png"
+      ],
+      "air": [
+       "anim/zombies/bruiser-air1.png"
+      ],
+      "land": [
+       "anim/zombies/bruiser-land1.png"
+      ]
+     },
+     "feet": 0.9684
+    },
+    {
+     "id": "anim-zombies-skeleton",
+     "name": "Skeleton punk",
+     "file": "anim/zombies/skeleton-walk1.png",
+     "w": 112,
+     "h": 154,
+     "stride": 0.6,
+     "frames": {
+      "walk": [
+       "anim/zombies/skeleton-walk1.png",
+       "anim/zombies/skeleton-walk2.png",
+       "anim/zombies/skeleton-walk3.png",
+       "anim/zombies/skeleton-walk4.png",
+       "anim/zombies/skeleton-walk5.png",
+       "anim/zombies/skeleton-walk6.png"
+      ],
+      "run": [
+       "anim/zombies/skeleton-run1.png",
+       "anim/zombies/skeleton-run2.png",
+       "anim/zombies/skeleton-run3.png",
+       "anim/zombies/skeleton-run4.png"
+      ],
+      "air": [
+       "anim/zombies/skeleton-air1.png"
+      ],
+      "land": [
+       "anim/zombies/skeleton-land1.png"
+      ]
+     },
+     "feet": 0.961
+    }
+   ]
+  },
+  {
+   "id": "anim-nerds",
+   "pack": "animated",
+   "era": "Any era",
+   "title": "Nerds (animated)",
+   "genres": [
+    "indie",
+    "alternative",
+    "synthpop",
+    "electronic",
+    "pop",
+    "any"
+   ],
+   "animated": true,
+   "stickers": [
+    {
+     "id": "anim-nerds-vest",
+     "name": "Sweater-vest nerd",
+     "file": "anim/nerds/vest-walk1.png",
+     "w": 120,
+     "h": 163,
+     "stride": 0.75,
+     "frames": {
+      "walk": [
+       "anim/nerds/vest-walk1.png",
+       "anim/nerds/vest-walk2.png",
+       "anim/nerds/vest-walk3.png",
+       "anim/nerds/vest-walk4.png"
+      ],
+      "run": [
+       "anim/nerds/vest-run1.png",
+       "anim/nerds/vest-run2.png",
+       "anim/nerds/vest-run3.png",
+       "anim/nerds/vest-run4.png"
+      ],
+      "air": [
+       "anim/nerds/vest-air1.png"
+      ],
+      "land": [
+       "anim/nerds/vest-land1.png"
+      ]
+     },
+     "feet": 0.9693,
+     "default_motion": "run"
+    },
+    {
+     "id": "anim-nerds-plaid",
+     "name": "Plaid nerd",
+     "file": "anim/nerds/plaid-walk1.png",
+     "w": 129,
+     "h": 182,
+     "stride": 0.75,
+     "frames": {
+      "walk": [
+       "anim/nerds/plaid-walk1.png",
+       "anim/nerds/plaid-walk2.png",
+       "anim/nerds/plaid-walk3.png",
+       "anim/nerds/plaid-walk4.png"
+      ],
+      "run": [
+       "anim/nerds/plaid-run1.png",
+       "anim/nerds/plaid-run2.png",
+       "anim/nerds/plaid-run3.png",
+       "anim/nerds/plaid-run4.png"
+      ],
+      "air": [
+       "anim/nerds/plaid-air1.png"
+      ],
+      "land": [
+       "anim/nerds/plaid-land1.png"
+      ]
+     },
+     "feet": 0.967,
+     "default_motion": "run"
+    },
+    {
+     "id": "anim-nerds-gamer",
+     "name": "Gamer nerd",
+     "file": "anim/nerds/gamer-walk1.png",
+     "w": 157,
+     "h": 156,
+     "stride": 0.7,
+     "frames": {
+      "walk": [
+       "anim/nerds/gamer-walk1.png",
+       "anim/nerds/gamer-walk2.png",
+       "anim/nerds/gamer-walk3.png",
+       "anim/nerds/gamer-walk4.png"
+      ],
+      "run": [
+       "anim/nerds/gamer-run1.png",
+       "anim/nerds/gamer-run2.png",
+       "anim/nerds/gamer-run3.png",
+       "anim/nerds/gamer-run4.png"
+      ],
+      "air": [
+       "anim/nerds/gamer-air1.png"
+      ],
+      "land": [
+       "anim/nerds/gamer-land1.png"
+      ]
+     },
+     "feet": 0.9679,
+     "default_motion": "run"
+    },
+    {
+     "id": "anim-nerds-headphones",
+     "name": "Headphones nerd",
+     "file": "anim/nerds/headphones-walk1.png",
+     "w": 112,
+     "h": 148,
+     "stride": 0.75,
+     "frames": {
+      "walk": [
+       "anim/nerds/headphones-walk1.png",
+       "anim/nerds/headphones-walk2.png",
+       "anim/nerds/headphones-walk3.png",
+       "anim/nerds/headphones-walk4.png"
+      ],
+      "run": [
+       "anim/nerds/headphones-run1.png",
+       "anim/nerds/headphones-run2.png",
+       "anim/nerds/headphones-run3.png",
+       "anim/nerds/headphones-run4.png"
+      ],
+      "air": [
+       "anim/nerds/headphones-air1.png"
+      ],
+      "land": [
+       "anim/nerds/headphones-land1.png"
+      ]
+     },
+     "feet": 0.9662,
+     "default_motion": "run"
     }
    ]
   }

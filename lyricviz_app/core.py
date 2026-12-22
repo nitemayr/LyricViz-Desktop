@@ -333,6 +333,12 @@ PALETTES = {
                     "mid": "#8fa0ff", "high": "#c8a6ff", "line": "#9ad8ff", "text": "#ffffff", "highlight": "#ffc6f0"},
     "Nightdrive":  {"sky_top": "#050208", "sky_horizon": "#3a0a12", "sun": "#ff6a3d", "low": "#0c0606",
                     "mid": "#ff3b2f", "high": "#ff8a3d", "line": "#ff2a2a", "text": "#fff2ec", "highlight": "#ffd27a"},
+    "Etherwave Storm": {"sky_top": "#07051a", "sky_horizon": "#4a2f86", "sun": "#ffd6fa", "low": "#0d0a26",
+                        "mid": "#3d3f8f", "high": "#6c55b0", "line": "#8fd3ff", "text": "#ffffff", "highlight": "#ffb8ee"},
+    "Thunderhead":  {"sky_top": "#05070c", "sky_horizon": "#2c3a52", "sun": "#e8f2ff", "low": "#080b12",
+                     "mid": "#2f405c", "high": "#56708f", "line": "#bcd6ff", "text": "#ffffff", "highlight": "#ffffff"},
+    "Violet Rain":  {"sky_top": "#0b0414", "sky_horizon": "#5e1f6e", "sun": "#ffe1a8", "low": "#12061c",
+                     "mid": "#6e2378", "high": "#a5418f", "line": "#ff9be6", "text": "#ffffff", "highlight": "#ffd27a"},
     "Club Night":   {"sky_top": "#04020a", "sky_horizon": "#1a0b30", "sun": "#b05cff", "low": "#0d0818",
                      "mid": "#ff3fb4", "high": "#3fe0ff", "line": "#7ff0ff", "text": "#ffffff", "highlight": "#ff4fc8"},
     "Sound System": {"sky_top": "#070403", "sky_horizon": "#2a1206", "sun": "#ffb238", "low": "#120a05",
@@ -353,6 +359,7 @@ SCENES = {  # scene -> (label, palettes that suit it; first is the default)
     "road": ("Endless Road", ["Outrun", "Etherwave", "Nightdrive"]),
     "speakers": ("Speaker Stacks", ["Club Night", "Sound System", "Ink Poster"]),
     "stage": ("Stage", ["Club Night", "Sound System", "Ink Poster"]),
+    "storm": ("Etherwave Storm", ["Etherwave Storm", "Thunderhead", "Violet Rain"]),
 }
 
 

@@ -135,6 +135,7 @@ lyricviz_app/
   worlds.py        Mushrooms, Flowers and Endless Road scenes (ground, props, particles)
   speakers.py      Speaker Stacks and Stage scenes (drawing in scenes/, cone map, pump shader, stage floor)
   performers.py    performers for those scenes: library (performers/), beat clock, moves, drawing
+  storm.py         Etherwave Storm sky, lightning timing and rain
   crowd.py         bopping crowd silhouettes;  crowd/  the cut strips
   icons/           app icon (logo.png, PNG sizes, lyricviz.ico for Windows, lyricviz.icns for macOS)
   stickers.py      sticker library (sets, genres, eras), animation and drawing

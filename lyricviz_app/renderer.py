@@ -19,6 +19,7 @@ from . import crowd as crowd_lib
 from . import performers as performers_lib
 from . import worlds
 from . import speakers as speakers_lib
+from . import storm as storm_lib
 from . import stickers as sticker_lib
 from .core import Analysis, PALETTES, Settings, artist_line, fx_active, mode_at
 
@@ -597,7 +598,10 @@ class GLScene:
                       rng.uniform(0.6, 1.4, 70)], 1).astype(np.float32)
         self.wisp_vao = ctx.vertex_array(self.wisp_prog, [(ctx.buffer(w.tobytes()), "4f", "in_w")])
 
-        for p in (self.space_prog, self.night_prog, self.post_prog):
+        # Etherwave Storm
+        self.storm_sky = ctx.program(vertex_shader=FS_VS, fragment_shader=storm_lib.SKY_FS.replace("{NOISE}", NOISE))
+        self.rain_prog = ctx.program(vertex_shader=FS_VS, fragment_shader=storm_lib.RAIN_FS)
+        for p in (self.space_prog, self.night_prog, self.post_prog, self.storm_sky, self.rain_prog):
             self.fs[p] = ctx.vertex_array(p, [(fs_buf, "2f", "in_pos")])
         self.hist = ctx.texture((64, HIST), 1, dtype="f2")
         self.hist.repeat_x = self.hist.repeat_y = False
@@ -684,7 +688,7 @@ class GLScene:
 
     def render(self, a: Analysis, f: int, t: float, settings: Settings, mix: float) -> bytearray:
         ctx = self.ctx
-        scene = settings.scene if settings.scene in ("synthwave", "starfield", "graveyard", "speakers", "stage", *worlds.WORLDS) else "synthwave"
+        scene = settings.scene if settings.scene in ("synthwave", "starfield", "graveyard", "speakers", "stage", "storm", *worlds.WORLDS) else "synthwave"
         pal = PALETTES.get(settings.palette, PALETTES["Neon"])
         bass, lowmid, mid, high, level, beat = (float(x) for x in a.env[f])
         px = self.size / 1080.0
@@ -725,7 +729,14 @@ class GLScene:
             ctx.copy_framebuffer(self.hdr_fbo, self.ms_fbo)
             return self._post(settings)
 
-        sky = {"synthwave": self.sky_prog, "starfield": self.space_prog, "road": self.sky_prog}.get(scene, self.night_prog)
+        sky = {"synthwave": self.sky_prog, "starfield": self.space_prog, "road": self.sky_prog,
+               "storm": self.storm_sky}.get(scene, self.night_prog)
+        bolt = storm_lib.lightning(a, t) if scene == "storm" and settings.headstones else storm_lib.lightning(None, t)
+        if scene == "storm":
+            fl = bolt["flash"] * min(settings.bg_react, 1.5)
+            self._set(sky, u_flash=fl, u_bolt_x=bolt["bolt_x"], u_seed=bolt["seed"], u_bolt_on=bolt["bolt_on"])
+            amb = tuple(x * 0.7 + s * 0.3 * fl for x, s in zip(amb, col["sun"]))  # darker storm light; flashes light it
+            sun = tuple(x * 0.75 + s * 0.25 * fl for x, s in zip(sun, col["sun"]))
         bg = settings.bg_react
         top_lum = sum(col["sky_top"]) / 3
         night_sky = {  # stars, moon/sun radius, craters, aurora, direction
@@ -744,7 +755,7 @@ class GLScene:
         ctx.enable(moderngl.DEPTH_TEST)
         self.hist.use(0)
 
-        if scene == "synthwave":
+        if scene in ("synthwave", "storm"):
             pp = self.plane_prog
             self._set(pp, u_hist=0, u_mode=mix, u_bass=bass, u_lowmid=lowmid, u_mid=mid, u_high=high,
                       u_level=level, u_beat=beat, u_travel=float(a.travel[f]), u_time=t,
@@ -822,6 +833,16 @@ class GLScene:
                 self.wisp_vao.render(moderngl.POINTS)
                 self.ms_fbo.depth_mask = True
                 ctx.disable(moderngl.BLEND)
+
+        if scene == "storm" and settings.wisps:          # rain over everything
+            ctx.disable(moderngl.DEPTH_TEST)
+            ctx.enable(moderngl.BLEND)
+            ctx.blend_func = moderngl.ONE, moderngl.ONE
+            self._set(self.rain_prog, u_time=t if settings.bg_anim else 0.0,
+                      u_rain=min(0.3 + 0.55 * level * settings.bg_react + 0.15 * bass, 0.95),
+                      u_flash=bolt["flash"], u_speed=max(settings.speed, 0.2), c_rain=col["line"])
+            self._fs(self.rain_prog)
+            ctx.disable(moderngl.BLEND)
 
         ctx.disable(moderngl.DEPTH_TEST)
         ctx.copy_framebuffer(self.hdr_fbo, self.ms_fbo)
@@ -1040,7 +1061,7 @@ class Overlay:
         if st.crowd:
             crowd_lib.draw(p, S, t, beat, bass, st, pal, analysis)   # in front of the stage
         if st.stickers:
-            sticker_lib.draw(p, S, t, beat, bass, st.stickers)   # under the lyrics
+            sticker_lib.draw(p, S, t, beat, bass, st.stickers, analysis=analysis)   # under the lyrics
         tl = t - st.lyric_offset  # lyric clock
 
         cur = -1
