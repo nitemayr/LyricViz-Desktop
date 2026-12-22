@@ -38,6 +38,7 @@ The first launch creates a private Python environment in `.venv` and installs wh
    - **Flowers:** a meadow where every flower opens and closes with its own frequency band and sways in the breeze, with pollen in the air. Palettes: Spring Meadow and Golden Hour (day) and Moonflowers (night).
    - **Endless Road:** an outrun-style neon road under the retro sun. Lane dashes stream past, street lamps fly by and flash on the beat, and the neon-grid mountains on both sides rise with the spectrum. Palettes: Outrun, Etherwave, Nightdrive.
    - **Speaker Stacks:** two mirrored PA stacks flanking the stage. Every cone pumps with its own frequency band (subs with the bass, mids with the mid range), the horns light up with the highs, the stacks hop on the beat, stage light beams sweep behind and sound rings roll out from the subs. Palettes: Club Night, Sound System, Ink Poster (black ink on paper, like the original drawing).
+   - **Stage:** a stage floor and lighting truss with the stacks pushed back. With either of these two looks, the **Performers** tab puts a band on stage: pick performers or a whole band, drag them on the preview (left/right, and up/down for back/front), scroll to resize, and choose a move for each. Moves follow the song's beats or a fixed BPM.
 
    Each scene's box has its own sliders: how much it reacts (0 = still) and how fast you move, plus switches for its props (headstones, mushrooms, flowers, street lamps) and particles (wisps, spores, pollen).
 
@@ -132,7 +133,8 @@ and the `licenses` folder, also available in the app under ℹ (About).
 lyricviz_app/
   app.py           window, tabs, preview, sync editor, export panel
   worlds.py        Mushrooms, Flowers and Endless Road scenes (ground, props, particles)
-  speakers.py      Speaker Stacks scene (drawing in scenes/, cone map, pump shader)
+  speakers.py      Speaker Stacks and Stage scenes (drawing in scenes/, cone map, pump shader, stage floor)
+  performers.py    performers for those scenes: library (performers/), beat clock, moves, drawing
   crowd.py         bopping crowd silhouettes;  crowd/  the cut strips
   icons/           app icon (logo.png, PNG sizes, lyricviz.ico for Windows, lyricviz.icns for macOS)
   stickers.py      sticker library (sets, genres, eras), animation and drawing

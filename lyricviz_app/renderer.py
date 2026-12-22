@@ -16,6 +16,7 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage, 
                            QPainter, QPainterPath, QPen)
 
 from . import crowd as crowd_lib
+from . import performers as performers_lib
 from . import worlds
 from . import speakers as speakers_lib
 from . import stickers as sticker_lib
@@ -683,7 +684,7 @@ class GLScene:
 
     def render(self, a: Analysis, f: int, t: float, settings: Settings, mix: float) -> bytearray:
         ctx = self.ctx
-        scene = settings.scene if settings.scene in ("synthwave", "starfield", "graveyard", "speakers", *worlds.WORLDS) else "synthwave"
+        scene = settings.scene if settings.scene in ("synthwave", "starfield", "graveyard", "speakers", "stage", *worlds.WORLDS) else "synthwave"
         pal = PALETTES.get(settings.palette, PALETTES["Neon"])
         bass, lowmid, mid, high, level, beat = (float(x) for x in a.env[f])
         px = self.size / 1080.0
@@ -708,7 +709,7 @@ class GLScene:
         self.ms_fbo.clear(0, 0, 0, 1, depth=1.0)
         ctx.disable(moderngl.DEPTH_TEST | moderngl.CULL_FACE | moderngl.BLEND)
 
-        if scene == "speakers":
+        if scene in ("speakers", "stage"):
             sp = self.speakers
             if sp is None:
                 sp = self.speakers = speakers_lib.SpeakerScene(ctx, FS_VS, self.fs_buf)
@@ -718,6 +719,7 @@ class GLScene:
                 u_bg=settings.bg_react, u_kick=settings.cam_kick,
                 u_sway=settings.camera_motion, u_zoom=min(max(settings.height_scale, 0.7), 1.25), u_travel=float(a.travel[f]),
                 u_lights=1.0 if settings.headstones and not light else 0.0, u_rings=1.0 if settings.wisps else 0.0,
+                u_stage=1.0 if scene == "stage" else 0.0,
                 c_top=col["sky_top"], c_horizon=col["sky_horizon"], c_body=col["low"], c_line=col["line"],
                 c_beam=col["sun"], c_ring=col["highlight"], c_glow=col["mid"]), self.size)
             ctx.copy_framebuffer(self.hdr_fbo, self.ms_fbo)
@@ -1023,7 +1025,7 @@ class Overlay:
         return y - top
 
     def draw(self, img: QImage, t: float, beat: float, lines: list, clip_start: float, clip_len: float,
-             bass: float = 0.0):
+             bass: float = 0.0, analysis=None):
         st, s, S = self.settings, self.s, self.size
         pal = PALETTES.get(st.palette, PALETTES["Neon"])
         text_col, hi_col = QColor(pal["text"]), QColor(pal["highlight"])
@@ -1033,8 +1035,10 @@ class Overlay:
         p = QPainter(img)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.TextAntialiasing)
+        if st.performers and st.scene in performers_lib.SCENES:
+            performers_lib.draw(p, S, t, st, pal, analysis)         # on the stage
         if st.crowd:
-            crowd_lib.draw(p, S, t, beat, bass, st, pal)         # in front of the scene
+            crowd_lib.draw(p, S, t, beat, bass, st, pal, analysis)   # in front of the stage
         if st.stickers:
             sticker_lib.draw(p, S, t, beat, bass, st.stickers)   # under the lyrics
         tl = t - st.lyric_offset  # lyric clock
@@ -1299,7 +1303,8 @@ class FrameRenderer:
         buf = self.gl.render(a, f, t, settings, mix)
         img = QImage(buf, self.size, self.size, self.size * 3, QImage.Format_RGB888)
         Overlay(self.size, settings).draw(img, t, float(a.env[f, 5]), lines, clip_start,
-                                          clip_len if clip_len else a.duration - clip_start, bass=float(a.env[f, 0]))
+                                          clip_len if clip_len else a.duration - clip_start, bass=float(a.env[f, 0]),
+                                          analysis=a)
         if fx_active(settings):
             buf = self.gl.post(buf, settings, t, float(a.env[f, 5]))
             img = QImage(buf, self.size, self.size, self.size * 3, QImage.Format_RGB888)

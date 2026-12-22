@@ -352,6 +352,7 @@ SCENES = {  # scene -> (label, palettes that suit it; first is the default)
     "flowers": ("Flowers", ["Spring Meadow", "Golden Hour", "Moonflowers"]),
     "road": ("Endless Road", ["Outrun", "Etherwave", "Nightdrive"]),
     "speakers": ("Speaker Stacks", ["Club Night", "Sound System", "Ink Poster"]),
+    "stage": ("Stage", ["Club Night", "Sound System", "Ink Poster"]),
 }
 
 
@@ -388,6 +389,10 @@ class Settings:
     text_pulse: bool = True            # lyric line breathes on the beat
     underline_word: bool = False       # bar grows under the word being sung (not colour-dependent)
     stickers: list = field(default_factory=list)   # placed stickers, see stickers.py
+    performers: list = field(default_factory=list)  # Stage / Speaker Stacks performers, see performers.py
+    perf_style: str = "drawn"          # drawn | neon | silhouette
+    perf_timing: str = "music"         # music (the song's beats) | bpm (fixed tempo)
+    perf_bpm: float = 120.0
     crowd: bool = False                # silhouette crowd along the bottom, bopping to the music
     crowd_style: str = "rave"          # rave | concert
     crowd_rows: int = 2                # 1-3 rows for depth

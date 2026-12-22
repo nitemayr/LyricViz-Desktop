@@ -2,8 +2,14 @@
 
 Strips live in lyricviz_app/crowd/<style>_<n>.png (1 = front row, bigger people; 5 = far back, denser).
 Each strip is stored as black bodies with white outline lines; it's recoloured per palette at draw time.
-The row is cut into vertical slices of roughly one person each, and every slice hops by its own amount
-on the beat, so the crowd bops rather than moving as one block. Pure function of time (preview = export).
+The row is cut into vertical slices of roughly one person each. Every person has fixed traits (seeded), so the
+crowd reads as people rather than a block moving with the background:
+- a reaction delay (about 60-170 ms with their inertia), varying smoothly along the row so neighbours are close but not identical and the
+  timing ripples across the crowd; rows further back are a touch later and looser
+- body inertia: snappy people bounce sharply, heavier ones rise and settle slowly
+- a style: most bounce on every beat, some nod with the bass, a few jump bigger
+- an idle sway with its own speed, for quiet passages
+Pure function of time (preview = export): the delayed, smoothed envelopes are read from the analysis.
 """
 from __future__ import annotations
 
@@ -72,12 +78,45 @@ def _row_image(style: str, n: int, depth: int, width: int, height: int, body: st
     return res
 
 
-def _weights(n_cols: int, seed: int) -> list[tuple[float, float]]:
-    rnd = random.Random(seed)
-    return [(rnd.uniform(0.35, 1.0), rnd.uniform(0, math.tau)) for _ in range(n_cols)]
+@lru_cache(maxsize=32)
+def _people(n_cols: int, depth: int, fps: int) -> dict:
+    """Per-person traits for one row (deterministic)."""
+    rnd = random.Random(97 + depth * 31 + n_cols)
+    # smooth noise along the row: neighbours share timing, groups drift apart
+    knots = [rnd.random() for _ in range(n_cols // 4 + 3)]
+    def smooth(c):
+        x = c / 4.0
+        i, f = int(x), x - int(x)
+        f = f * f * (3 - 2 * f)
+        return knots[i] * (1 - f) + knots[i + 1] * f
+    lag = np.array([0.02 + 0.07 * smooth(c) + rnd.uniform(0.0, 0.025) + 0.015 * depth for c in range(n_cols)])
+    style = np.array([0 if r < 0.72 else (1 if r < 0.9 else 2) for r in (rnd.random() for _ in range(n_cols))])
+    tau = np.array([rnd.uniform(0.04, 0.08) if s == 2 else
+                    rnd.uniform(0.2, 0.32) if s == 1 else rnd.uniform(0.045, 0.13) for s in style])
+    tau += 0.015 * depth
+    amp = np.array([rnd.uniform(0.35, 1.0) * (1.35 if s == 2 else 0.8 if s == 1 else 1.0) for s in style])
+    sway_f = np.array([rnd.uniform(0.45, 1.25) for _ in range(n_cols)]) * math.tau
+    sway_ph = np.array([rnd.uniform(0, math.tau) for _ in range(n_cols)])
+    # causal smoothing kernel per person: k frames back from (t - lag), weight exp(-k/fps/tau)
+    K = int(math.ceil(4 * tau.max() * fps)) + 1
+    k = np.arange(K, dtype=np.float64)
+    w = np.exp(-k[None, :] / fps / tau[:, None])
+    w /= w.sum(1, keepdims=True)
+    return dict(lag=lag, style=style, amp=amp, sway_f=sway_f, sway_ph=sway_ph, k=k, w=w)
 
 
-def draw(p: QPainter, size: int, t: float, beat: float, bass: float, settings, palette: dict):
+def _delayed(env: np.ndarray, fps: int, t: float, people: dict) -> np.ndarray:
+    """Each person's view of a 1-D envelope: delayed by their lag and smoothed by their inertia (linear interp)."""
+    pos = t * fps - people["lag"][:, None] * fps - people["k"][None, :]
+    pos = np.clip(pos, 0, len(env) - 1)
+    i0 = np.floor(pos).astype(np.int64)
+    i1 = np.minimum(i0 + 1, len(env) - 1)
+    fr = pos - i0
+    v = env[i0] * (1 - fr) + env[i1] * fr
+    return (v * people["w"]).sum(1)
+
+
+def draw(p: QPainter, size: int, t: float, beat: float, bass: float, settings, palette: dict, analysis=None):
     rows = ROW_SETS.get(int(settings.crowd_rows), ROW_SETS[2])
     front_h = settings.crowd_height * size
     if settings.crowd_color == "palette":
@@ -96,9 +135,21 @@ def draw(p: QPainter, size: int, t: float, beat: float, bass: float, settings, p
         amp = bop * h * 0.085 * BOP_K[depth]
         n_cols = max(8, int(size / max(h * 0.32, 8)))
         cw = size / n_cols
-        drive = beat if depth == 0 else beat * 0.6 + bass * 0.4   # back rows a touch looser
-        for c, (wt, ph) in enumerate(_weights(n_cols, 97 + depth)):
-            off = amp * (wt * drive + 0.25 * bass + 0.12 * math.sin(t * 4.2 + ph) * (0.3 + bass))
+        ppl = _people(n_cols, depth, analysis.fps if analysis is not None else 30)
+        if analysis is not None:
+            b_beat = _delayed(analysis.env[:, 5], analysis.fps, t, ppl)
+            b_bass = _delayed(analysis.env[:, 0], analysis.fps, t, ppl)
+            b_level = _delayed(analysis.env[:, 4], analysis.fps, t, ppl)
+        else:   # no analysis (shouldn't happen): fall back to the shared values
+            b_beat = np.full(n_cols, beat); b_bass = np.full(n_cols, bass); b_level = np.full(n_cols, bass)
+        drive = np.where(ppl["style"] == 1, b_bass * 0.9 + b_beat * 0.2,           # nodders follow the bass
+                         np.where(ppl["style"] == 2, np.sqrt(np.clip(b_beat, 0, 1)), b_beat))   # jumpers: big hops
+        if depth > 0:
+            drive = drive * 0.7 + b_bass * 0.3                                       # back rows a touch looser
+        sway = 0.12 * np.sin(t * ppl["sway_f"] + ppl["sway_ph"]) * (0.25 + b_level)
+        offs = amp * (ppl["amp"] * drive + 0.1 * b_bass + sway)
+        for c in range(n_cols):
+            off = float(offs[c])
             x0 = c * cw
             src = QRectF(x0, 0, cw + 1, h)
             p.drawImage(QRectF(x0, top - off, cw + 1, h), img, src)

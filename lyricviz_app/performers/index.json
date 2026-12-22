@@ -1,0 +1,372 @@
+{
+ "performers": [
+  {
+   "id": "pop-1",
+   "name": "Pop singer, hand up",
+   "group": "Pop",
+   "kind": "stand",
+   "w": 207,
+   "h": 388
+  },
+  {
+   "id": "pop-2",
+   "name": "Pop singer, headset",
+   "group": "Pop",
+   "kind": "stand",
+   "w": 174,
+   "h": 348
+  },
+  {
+   "id": "pop-3",
+   "name": "Pop singer, pointing",
+   "group": "Pop",
+   "kind": "stand",
+   "w": 184,
+   "h": 376
+  },
+  {
+   "id": "pop-4",
+   "name": "Pop singer, ponytail",
+   "group": "Pop",
+   "kind": "stand",
+   "w": 186,
+   "h": 352
+  },
+  {
+   "id": "pop-5",
+   "name": "Keytar player",
+   "group": "Pop",
+   "kind": "stand",
+   "w": 172,
+   "h": 366
+  },
+  {
+   "id": "rock-1",
+   "name": "Rock singer",
+   "group": "Rock",
+   "kind": "stand",
+   "w": 195,
+   "h": 348
+  },
+  {
+   "id": "rock-2",
+   "name": "Rock guitarist",
+   "group": "Rock",
+   "kind": "stand",
+   "w": 224,
+   "h": 346
+  },
+  {
+   "id": "rock-3",
+   "name": "Rock bassist",
+   "group": "Rock",
+   "kind": "stand",
+   "w": 213,
+   "h": 344
+  },
+  {
+   "id": "rock-4",
+   "name": "Rock drummer",
+   "group": "Rock",
+   "kind": "kit",
+   "w": 276,
+   "h": 323
+  },
+  {
+   "id": "rap-1",
+   "name": "Rapper, cap",
+   "group": "Rap",
+   "kind": "stand",
+   "w": 164,
+   "h": 359
+  },
+  {
+   "id": "rap-2",
+   "name": "Rapper, bucket hat",
+   "group": "Rap",
+   "kind": "stand",
+   "w": 158,
+   "h": 344
+  },
+  {
+   "id": "rap-3",
+   "name": "Rapper, beanie",
+   "group": "Rap",
+   "kind": "stand",
+   "w": 170,
+   "h": 374
+  },
+  {
+   "id": "rap-4",
+   "name": "Rapper, sunglasses",
+   "group": "Rap",
+   "kind": "stand",
+   "w": 157,
+   "h": 345
+  },
+  {
+   "id": "rap-5",
+   "name": "Rapper, bandana",
+   "group": "Rap",
+   "kind": "stand",
+   "w": 178,
+   "h": 354
+  },
+  {
+   "id": "dj-1",
+   "name": "Keyboard player",
+   "group": "DJ and Electronic",
+   "kind": "kit",
+   "w": 174,
+   "h": 326
+  },
+  {
+   "id": "dj-2",
+   "name": "DJ on the decks",
+   "group": "DJ and Electronic",
+   "kind": "kit",
+   "w": 262,
+   "h": 336
+  },
+  {
+   "id": "dj-3",
+   "name": "Pad player",
+   "group": "DJ and Electronic",
+   "kind": "kit",
+   "w": 152,
+   "h": 338
+  },
+  {
+   "id": "dj-4",
+   "name": "Keytar player",
+   "group": "DJ and Electronic",
+   "kind": "stand",
+   "w": 173,
+   "h": 333
+  },
+  {
+   "id": "dj-5",
+   "name": "Drum pad player",
+   "group": "DJ and Electronic",
+   "kind": "kit",
+   "w": 163,
+   "h": 325
+  },
+  {
+   "id": "acoustic-1",
+   "name": "Guitarist, beanie",
+   "group": "Acoustic",
+   "kind": "stand",
+   "w": 194,
+   "h": 367
+  },
+  {
+   "id": "acoustic-2",
+   "name": "Guitarist on a stool",
+   "group": "Acoustic",
+   "kind": "kit",
+   "w": 175,
+   "h": 315
+  },
+  {
+   "id": "acoustic-3",
+   "name": "Guitarist, denim",
+   "group": "Acoustic",
+   "kind": "stand",
+   "w": 208,
+   "h": 374
+  },
+  {
+   "id": "acoustic-4",
+   "name": "Guitarist, plaid",
+   "group": "Acoustic",
+   "kind": "stand",
+   "w": 167,
+   "h": 347
+  },
+  {
+   "id": "acoustic-5",
+   "name": "Guitarist, waving",
+   "group": "Acoustic",
+   "kind": "stand",
+   "w": 182,
+   "h": 356
+  },
+  {
+   "id": "mic-1",
+   "name": "Singer, denim jacket",
+   "group": "Microphones",
+   "kind": "stand",
+   "w": 178,
+   "h": 343
+  },
+  {
+   "id": "mic-2",
+   "name": "Cat singer, hoodie",
+   "group": "Microphones",
+   "kind": "stand",
+   "w": 145,
+   "h": 320
+  },
+  {
+   "id": "mic-3",
+   "name": "Singer, hoodie",
+   "group": "Microphones",
+   "kind": "stand",
+   "w": 170,
+   "h": 352
+  },
+  {
+   "id": "mic-4",
+   "name": "Cat singer, jacket",
+   "group": "Microphones",
+   "kind": "stand",
+   "w": 190,
+   "h": 338
+  },
+  {
+   "id": "mic-5",
+   "name": "Singer at a mic stand",
+   "group": "Microphones",
+   "kind": "stand",
+   "w": 149,
+   "h": 338
+  },
+  {
+   "id": "jazz-1",
+   "name": "Saxophonist",
+   "group": "Jazz",
+   "kind": "stand",
+   "w": 123,
+   "h": 309
+  },
+  {
+   "id": "jazz-2",
+   "name": "Trumpeter",
+   "group": "Jazz",
+   "kind": "stand",
+   "w": 146,
+   "h": 311
+  },
+  {
+   "id": "jazz-3",
+   "name": "Double bassist",
+   "group": "Jazz",
+   "kind": "stand",
+   "w": 162,
+   "h": 331
+  },
+  {
+   "id": "jazz-4",
+   "name": "Crooner",
+   "group": "Jazz",
+   "kind": "stand",
+   "w": 158,
+   "h": 305
+  },
+  {
+   "id": "jazz-5",
+   "name": "Jazz drummer",
+   "group": "Jazz",
+   "kind": "kit",
+   "w": 242,
+   "h": 245
+  },
+  {
+   "id": "metal-1",
+   "name": "Metal singer",
+   "group": "Heavy Metal",
+   "kind": "stand",
+   "w": 199,
+   "h": 303
+  },
+  {
+   "id": "metal-2",
+   "name": "Metal guitarist",
+   "group": "Heavy Metal",
+   "kind": "stand",
+   "w": 210,
+   "h": 297
+  },
+  {
+   "id": "metal-3",
+   "name": "Metal bassist",
+   "group": "Heavy Metal",
+   "kind": "stand",
+   "w": 208,
+   "h": 298
+  },
+  {
+   "id": "metal-4",
+   "name": "Metal drummer",
+   "group": "Heavy Metal",
+   "kind": "kit",
+   "w": 301,
+   "h": 274
+  },
+  {
+   "id": "punk-1",
+   "name": "Punk guitarist",
+   "group": "Punk",
+   "kind": "stand",
+   "w": 200,
+   "h": 318
+  },
+  {
+   "id": "punk-2",
+   "name": "Punk bassist",
+   "group": "Punk",
+   "kind": "stand",
+   "w": 182,
+   "h": 295
+  },
+  {
+   "id": "punk-3",
+   "name": "Punk singer",
+   "group": "Punk",
+   "kind": "stand",
+   "w": 248,
+   "h": 331
+  },
+  {
+   "id": "punk-4",
+   "name": "Punk guitarist, sleeveless",
+   "group": "Punk",
+   "kind": "stand",
+   "w": 169,
+   "h": 299
+  },
+  {
+   "id": "punk-5",
+   "name": "Punk drummer",
+   "group": "Punk",
+   "kind": "kit",
+   "w": 224,
+   "h": 278
+  },
+  {
+   "id": "robot-1",
+   "name": "Robot singer",
+   "group": "Robots",
+   "kind": "stand",
+   "w": 179,
+   "h": 304
+  },
+  {
+   "id": "robot-2",
+   "name": "Robot keyboard player",
+   "group": "Robots",
+   "kind": "kit",
+   "w": 160,
+   "h": 272
+  },
+  {
+   "id": "robot-3",
+   "name": "Robot drummer",
+   "group": "Robots",
+   "kind": "kit",
+   "w": 226,
+   "h": 272
+  }
+ ]
+}

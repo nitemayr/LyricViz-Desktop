@@ -32,18 +32,29 @@ uniform vec4 u_cone[32]; uniform float u_cband[32]; uniform int u_ncone;
 uniform vec4 u_horn[12]; uniform int u_nhorn;
 uniform vec4 u_band;            // bass, lowmid, mid, high
 uniform float u_react, u_beat, u_level, u_time, u_bg, u_kick, u_sway, u_zoom, u_travel;
-uniform float u_lights, u_rings, u_aspect, u_lod;
+uniform float u_lights, u_rings, u_aspect, u_lod, u_stage;
 uniform vec3 c_top, c_horizon, c_body, c_line, c_beam, c_ring, c_glow;
 in vec2 v_uv; out vec4 frag;
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
 // stack placement: art space (pixels, y down) <- frame space (0..1, y down)
+const float STAGE_BACK = 0.615, HORIZON = 0.30;
+// where a stack stands: height, width, centre x, floor line. Stage look: smaller, at the back corners
+void geo(float side, out float H, out float W, out float cx, out float floor_y){
+    if (u_stage > 0.5){
+        H = 0.46 * u_zoom; W = H * u_aspect; floor_y = STAGE_BACK + 0.006;
+        cx = 0.5 + side * (0.26 + 0.5 * W * 0.9);
+    } else {
+        H = 0.80 * u_zoom; W = H * u_aspect; floor_y = 0.965;
+        cx = 0.5 + side * (0.055 + 0.5 * W * 0.92);
+    }
+}
+
 vec2 to_art(vec2 p, float side, out float inside){
-    float H = 0.80 * u_zoom, W = H * u_aspect;
+    float H, W, cx, floor_y;
+    geo(side, H, W, cx, floor_y);
     float bounce = 1.0 + 0.014 * u_beat * u_kick;
-    float floor_y = 0.965;
-    float cx = 0.5 + side * (0.055 + 0.5 * W * 0.92);
     vec2 q = p - vec2(cx, floor_y);
     q.x -= sin(u_time * 0.9) * 0.002 * u_sway * (floor_y - p.y);      // a slight lean
     q /= bounce;
@@ -83,10 +94,26 @@ void main(){
     // backdrop: gradient, haze and stage light beams
     vec3 col = mix(c_top, c_horizon, smoothstep(0.0, 1.0, p.y));
     float lv = 0.35 + 0.65 * u_level * u_bg + 0.4 * u_beat * u_bg;
+    // Stage look: lighting truss across the top with lamps that flash on the beat
+    if (u_stage > 0.5){
+        float ty = 0.055;
+        float bar = smoothstep(0.004, 0.0, abs(p.y - (ty - 0.018))) + smoothstep(0.004, 0.0, abs(p.y - (ty + 0.018)));
+        float zx = fract(p.x * 28.0);
+        float zig = smoothstep(0.004, 0.0, abs((p.y - ty + 0.018) / 0.036 - abs(zx * 2.0 - 1.0)) * 0.036)
+                    * step(abs(p.y - ty), 0.018);
+        col = mix(col, c_line * 0.45, clamp(bar + zig * 0.8, 0.0, 1.0));
+        for (int i = 0; i < 6; i++){
+            vec2 lp = vec2(0.1 + float(i) * 0.16, ty + 0.034);
+            float d = length((p - lp) * vec2(1.0, 1.1));
+            float on = 0.45 + 0.55 * (mod(float(i), 2.0) < 1.0 ? u_beat : u_band.z) * u_bg;
+            col = mix(col, c_line * 0.3, smoothstep(0.016, 0.012, d));
+            col += c_beam * smoothstep(0.011, 0.0, d) * (0.8 + 1.6 * on) + c_beam * exp(-d * 30.0) * 0.25 * on;
+        }
+    }
     if (u_lights > 0.5){
         for (int i = 0; i < 4; i++){
             float fi = float(i);
-            vec2 o = vec2(0.2 + fi * 0.2, -0.05);
+            vec2 o = u_stage > 0.5 ? vec2(0.1 + (fi + 0.5) * 0.2, 0.09) : vec2(0.2 + fi * 0.2, -0.05);
             float ang = sin(u_time * (0.35 + fi * 0.07) + fi * 1.7) * 0.45;
             vec2 dir = vec2(sin(ang), cos(ang));
             vec2 r = p - o;
@@ -97,15 +124,34 @@ void main(){
             col += c_beam * beam * 0.35 * lv;
         }
     }
-    col += c_glow * smoothstep(0.75, 1.0, p.y) * (0.08 + 0.25 * u_band.x * u_bg);      // floor haze
+    // Stage look: wooden floor in perspective, a sheen that brightens with the music, and a front edge
+    if (u_stage > 0.5 && p.y > STAGE_BACK){
+        float dy = p.y - HORIZON;
+        float u = (p.x - 0.5) / dy;                         // across the boards
+        float z = 1.0 / dy;                                  // into the stage
+        vec3 base = mix(c_body, c_horizon, 0.45) * 1.25 + vec3(0.008);
+        float pu = u * 9.0, qu = fract(pu), eu = min(qu, 1.0 - qu);
+        float plank = 1.0 - smoothstep(0.0, fwidth(pu) * 1.2 + 0.002, eu);                 // board edges
+        float pz = z * 1.3 + floor(pu) * 0.37, qz = fract(pz), ez = min(qz, 1.0 - qz);
+        float joint = (1.0 - smoothstep(0.0, fwidth(pz) * 1.2 + 0.002, ez)) * 0.6;          // board ends
+        float grain = 0.92 + 0.08 * sin(pu * 37.0 + floor(pz) * 5.1);
+        vec3 fl = mix(base * grain, mix(base, c_line, 0.3), clamp(plank + joint, 0.0, 1.0) * 0.7);
+        float sheen = exp(-pow((p.x - 0.5) * 2.4, 2.0)) * smoothstep(STAGE_BACK, 1.0, p.y);
+        fl += c_glow * sheen * (0.05 + 0.22 * u_level * u_bg);
+        fl += c_beam * sheen * 0.08 * lv * u_lights;
+        float back = smoothstep(STAGE_BACK, STAGE_BACK + 0.004, p.y);
+        col = mix(col, fl, back);
+        col = mix(col, c_line * 0.55, smoothstep(0.003, 0.0, abs(p.y - STAGE_BACK)));   // back edge of the stage
+    }
+    col += c_glow * smoothstep(0.75, 1.0, p.y) * (0.08 + 0.25 * u_band.x * u_bg) * (u_stage > 0.5 ? 0.5 : 1.0);   // floor haze
     // sound rings rolling out from the big subs
     float rings = 0.0;
     if (u_rings > 0.5){
         for (int sdx = 0; sdx < 2; sdx++){
             float side = sdx == 0 ? -1.0 : 1.0;
-            float H = 0.80 * u_zoom, W = H * u_aspect;
-            float cx = 0.5 + side * (0.055 + 0.5 * W * 0.92);
-            vec2 src = vec2(cx - side * (298.0 / 864.0 - 0.5) * W, 0.965 - H * (1.0 - 948.0 / 1152.0));
+            float H, W, cx, floor_y;
+            geo(side, H, W, cx, floor_y);
+            vec2 src = vec2(cx - side * (298.0 / 864.0 - 0.5) * W, floor_y - H * (1.0 - 948.0 / 1152.0));
             float dist = length((p - src) * vec2(1.0, 1.2));
             for (int i = 0; i < 4; i++){
                 float rr = fract(u_travel * 0.35 + float(i) * 0.25);
@@ -169,7 +215,7 @@ class SpeakerScene:
 
     def render(self, setter, vals: dict, size: int):
         self.tex.use(3)
-        H = 0.80 * vals.get("u_zoom", 1.0)
+        H = (0.46 if vals.get("u_stage", 0.0) > 0.5 else 0.80) * vals.get("u_zoom", 1.0)
         self.prog["u_lod"].value = max(0.0, float(np.log2(self.tex.height / (H * size))))
         setter(self.prog, **vals)
         self.vao.render(moderngl.TRIANGLES)

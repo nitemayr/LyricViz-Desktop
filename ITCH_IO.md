@@ -29,7 +29,7 @@
 
 ## 3. Before the first public upload
 - [ ] Put your name (or studio) in `LICENSE` instead of "The LyricViz authors" if you like.
-- [ ] Confirm you have the right to distribute the sticker, crowd, speaker-stack and logo artwork.
+- [ ] Confirm you have the right to distribute the sticker, crowd, speaker-stack, performer and logo artwork.
 - [x] Sneaker stickers edited to drop brand trade dress (round ankle patch, white sole with stripes, side wave stripe, checkerboard slip-on).
 - [ ] FFmpeg is GPL: the download includes its licence and says where its source is. To be thorough, also upload
       the matching FFmpeg source archive (same version as `ffmpeg -version` in the build) as a separate file on the page.
@@ -39,7 +39,8 @@
 **LyricViz turns a song and its lyrics into a square, audio-reactive lyric video, ready for social media.**
 Drop in an MP3, add the lyrics (or let LyricViz read them from the file), pick a scene and press Export.
 
-- Seven scenes: Synthwave, Starfield, Graveyard, Mushrooms, Flowers, Endless Road and Speaker Stacks, all reacting to the music
+- Eight scenes: Synthwave, Starfield, Graveyard, Mushrooms, Flowers, Endless Road, Speaker Stacks and Stage, all reacting to the music
+- Put a band on stage: 46 performers in 10 bands, each with their own move on the beat
 - Karaoke-style lyrics with word timing, title card, credits roll and 25 bundled fonts
 - 300+ stickers in genre and era sets, a bopping crowd, film/VHS/glow filters
 - Length presets for social platforms, H.264/H.265 export, NVIDIA NVENC when available

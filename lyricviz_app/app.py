@@ -11,17 +11,18 @@ import tempfile
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QElapsedTimer, QProcess, QProcessEnvironment, QSize, QStandardPaths, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPainter, QPen, QPixmap, QShortcut
+from PySide6.QtCore import QElapsedTimer, QProcess, QProcessEnvironment, QRectF, QSize, QStandardPaths, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QGroupBox,
                                QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow,
                                QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QScrollArea,
-                               QSizePolicy, QSlider, QSplitter, QStackedWidget, QStatusBar, QTableWidget, QTableWidgetItem, QTabWidget,
+                               QSizePolicy, QSlider, QSpinBox, QSplitter, QStackedWidget, QStatusBar, QTableWidget, QTableWidgetItem, QTabWidget,
                                QToolButton, QVBoxLayout, QWidget)
 
 from . import core, stickers
 from . import crowd as crowd_lib
+from . import performers as perf_lib
 from . import tags as tags_lib
 from . import whisper_env
 from .core import PALETTES, SCENES, Settings
@@ -391,6 +392,13 @@ class MainWindow(QMainWindow):
         stk.setWidget(self._tab_stickers())
         self._stickers_tab = stk
         self.tabs.addTab(stk, "Stickers")
+        prf = QScrollArea()
+        prf.setWidgetResizable(True)
+        prf.setFrameShape(QFrame.NoFrame)
+        prf.setWidget(self._tab_performers())
+        self._perf_tab = prf
+        self.tabs.addTab(prf, "Performers")
+        self._perf_tab_state()
         fin = QScrollArea()
         fin.setWidgetResizable(True)
         fin.setFrameShape(QFrame.NoFrame)
@@ -713,7 +721,14 @@ class MainWindow(QMainWindow):
                                              "(Beat punch) and lean slightly (Camera drift)."),
                                     ("slider", "height_scale", "Stack size", 0.7, 1.25),
                                     ("check", "headstones", "Stage light beams"),
-                                    ("check", "wisps", "Sound rings from the subs")])):
+                                    ("check", "wisps", "Sound rings from the subs"),
+                                    ("hint", "Put a band in front of the stacks on the Performers tab.")]),
+                ("Stage", [("hint", "A stage with a lighting truss, the speaker stacks pushed back to the corners, "
+                                    "and room for performers: add them on the Performers tab."),
+                           ("slider", "reactivity", "Cones pump with the music", 0.0, 2.0),
+                           ("slider", "height_scale", "Stack size", 0.7, 1.25),
+                           ("check", "headstones", "Light beams from the truss"),
+                           ("check", "wisps", "Sound rings from the subs")])):
             g = QGroupBox(title)
             gl = QGridLayout(g)
             for r, row in enumerate(rows):
@@ -877,6 +892,7 @@ class MainWindow(QMainWindow):
         self.settings.scene = key
         self.scene_btns[key].setChecked(True)
         self._show_scene_page(key)
+        self._perf_tab_state()
         if self.settings.palette not in SCENES[key][1]:
             self.settings.palette = SCENES[key][1][0]
         self._fill_palettes()
@@ -2157,8 +2173,325 @@ class MainWindow(QMainWindow):
             self.settings.stickers.clear()
             self._stickers_changed()
 
+    # ── performers (Stage and Speaker Stacks looks) ──
+    def _tab_performers(self):
+        w = QWidget()
+        v = QVBoxLayout(w)
+        self.perf_off = QLabel("ℹ Performers appear in the Stage and Speaker Stacks looks. Pick one of those on the "
+                               "Look tab to use this tab.")
+        self.perf_off.setWordWrap(True)
+        v.addWidget(self.perf_off)
+
+        g = QGroupBox("Add performers")
+        gl = QGridLayout(g)
+        gl.addWidget(QLabel("Band"), 0, 0)
+        self.perf_band = QComboBox()
+        for name, members in perf_lib.library()["groups"]:
+            self.perf_band.addItem(f"{name}  ({len(members)})", name)
+        self.perf_band.currentIndexChanged.connect(self._perf_fill_grid)
+        gl.addWidget(self.perf_band, 0, 1)
+        b_band = QPushButton("Add whole band")
+        b_band.setObjectName("primary")
+        b_band.setToolTip("Puts every member of this band on stage: drummers, DJs and keyboards at the back, "
+                          "everyone else spread across the front")
+        b_band.clicked.connect(self.add_band)
+        gl.addWidget(b_band, 0, 2)
+        self.perf_grid = QListWidget()
+        self.perf_grid.setViewMode(QListWidget.IconMode)
+        self.perf_grid.setIconSize(QSize(60, 104))
+        self.perf_grid.setGridSize(QSize(78, 136))
+        self.perf_grid.setResizeMode(QListWidget.Adjust)
+        self.perf_grid.setMovement(QListWidget.Static)
+        self.perf_grid.setWordWrap(True)
+        self.perf_grid.setFixedHeight(150)
+        self.perf_grid.setCursor(Qt.PointingHandCursor)
+        self.perf_grid.itemClicked.connect(lambda it: self.add_performer(it.data(Qt.UserRole)))
+        gl.addWidget(self.perf_grid, 1, 0, 1, 3)
+        how = QLabel("Click a performer to put them on stage. Then drag them on the preview: left and right, and up "
+                     "or down to move them to the back or front of the stage. Scroll on the preview to resize.")
+        how.setObjectName("muted")
+        how.setWordWrap(True)
+        gl.addWidget(how, 2, 0, 1, 3)
+        v.addWidget(g)
+
+        g2 = QGroupBox("On stage")
+        pl = QVBoxLayout(g2)
+        self.perf_table = QTableWidget(0, 2)
+        self.perf_table.setHorizontalHeaderLabels(["Performer", "Move"])
+        self.perf_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.perf_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.perf_table.verticalHeader().setVisible(False)
+        self.perf_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.perf_table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.perf_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.perf_table.setMinimumHeight(120)
+        self.perf_table.itemSelectionChanged.connect(self._perf_selected)
+        pl.addWidget(self.perf_table)
+        ed = QGridLayout()
+        self.pf_move = QComboBox()
+        self.pf_move.currentIndexChanged.connect(lambda _i: self._perf_edit(move=self.pf_move.currentData()))
+        self.pf_energy = QSlider(Qt.Horizontal); self.pf_energy.setRange(0, 200)
+        self.pf_size = QSlider(Qt.Horizontal); self.pf_size.setRange(50, 170)
+        self.pf_x = QSlider(Qt.Horizontal); self.pf_x.setRange(-5, 105)
+        self.pf_depth = QSlider(Qt.Horizontal); self.pf_depth.setRange(0, 100)
+        self.pf_offset = QSlider(Qt.Horizontal); self.pf_offset.setRange(-25, 25)
+        self.pf_vals = {}
+        rows = [("Move", self.pf_move, None), ("Energy", self.pf_energy, ("energy", 100.0, "{:.0f}%", 100)),
+                ("Size", self.pf_size, ("size", 100.0, "{:.0f}%", 100)),
+                ("Left ↔ right", self.pf_x, ("x", 100.0, "{:.0f}%", 100)),
+                ("Back ↔ front", self.pf_depth, ("depth", 100.0, "{:.0f}%", 100)),
+                ("Early ↔ late", self.pf_offset, ("offset", 100.0, "{:+.2f} beat", 1))]
+        for r, (label, wdg, spec) in enumerate(rows):
+            ed.addWidget(QLabel(label), r, 0)
+            ed.addWidget(wdg, r, 1)
+            if spec:
+                key, div, fmt_, mul = spec
+                val = QLabel("")
+                val.setMinimumWidth(70)
+                self.pf_vals[key] = (val, fmt_, mul)
+                ed.addWidget(val, r, 2)
+                wdg.valueChanged.connect(lambda n, k=key, d=div: self._perf_edit(**{k: n / d}))
+        self.pf_flip = QCheckBox("Mirror (face the other way)")
+        self.pf_flip.toggled.connect(lambda b: self._perf_edit(flip=b))
+        ed.addWidget(self.pf_flip, len(rows), 0, 1, 2)
+        pl.addLayout(ed)
+        bl = QHBoxLayout()
+        b_rm = QPushButton("Remove")
+        b_rm.clicked.connect(self.remove_performer)
+        b_all = QPushButton("Remove all")
+        b_all.clicked.connect(self.clear_performers)
+        b_same = QPushButton("Same move for everyone")
+        b_same.setToolTip("Gives everyone on stage the selected performer's move (drummers and DJs keep moves "
+                          "that suit them)")
+        b_same.clicked.connect(self.perf_same_move)
+        for b in (b_rm, b_all, b_same):
+            bl.addWidget(b)
+        pl.addLayout(bl)
+        v.addWidget(g2)
+
+        g3 = QGroupBox("Timing and look")
+        tl = QGridLayout(g3)
+        self.pf_music = QRadioButton("Move to the song's beat")
+        self.pf_fixed = QRadioButton("Fixed tempo (ignore the music)")
+        self.pf_music.setChecked(True)
+        self.pf_music.toggled.connect(lambda b: b and self._set("perf_timing", "music"))
+        self.pf_fixed.toggled.connect(lambda b: b and self._set("perf_timing", "bpm"))
+        mark_when_checked(self.pf_music)
+        mark_when_checked(self.pf_fixed)
+        self.pf_bpm = QSpinBox()
+        self.pf_bpm.setRange(40, 220)
+        self.pf_bpm.setValue(120)
+        self.pf_bpm.setSuffix(" BPM")
+        self.pf_bpm.valueChanged.connect(lambda n: self._set("perf_bpm", float(n)))
+        tl.addWidget(self.pf_music, 0, 0, 1, 2)
+        tl.addWidget(self.pf_fixed, 1, 0)
+        tl.addWidget(self.pf_bpm, 1, 1)
+        note = QLabel("To the song's beat, moves also get calmer in quiet parts. A fixed tempo keeps the same "
+                      "steady pace all the way through.")
+        note.setObjectName("muted")
+        note.setWordWrap(True)
+        tl.addWidget(note, 2, 0, 1, 2)
+        tl.addWidget(QLabel("Drawn as"), 3, 0)
+        self.pf_style = QComboBox()
+        for k, lbl in perf_lib.STYLES:
+            self.pf_style.addItem(lbl, k)
+        self.pf_style.currentIndexChanged.connect(lambda _i: self._set("perf_style", self.pf_style.currentData()))
+        tl.addWidget(self.pf_style, 3, 1)
+        v.addWidget(g3)
+        v.addStretch(1)
+        self._perf_fill_grid()
+        self._perf_selected()
+        return w
+
+    def _perf_tab_state(self):
+        on = self.settings.scene in perf_lib.SCENES
+        i = self.tabs.indexOf(self._perf_tab)
+        self.tabs.setTabText(i, "Performers" if on else "Performers (Stage looks)")
+        self.tabs.setTabToolTip(i, "" if on else "Performers appear in the Stage and Speaker Stacks looks")
+        self.perf_off.setVisible(not on)
+        for gb in self._perf_tab.widget().findChildren(QGroupBox):
+            gb.setEnabled(on)
+
+    @staticmethod
+    def _perf_icon(pid):
+        img = QImage(str(perf_lib.DIR / f"{pid}.png"))
+        return QIcon(QPixmap.fromImage(img.scaled(60, 104, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
+
+    def _perf_fill_grid(self, *_):
+        self.perf_grid.clear()
+        members = dict(perf_lib.library()["groups"]).get(self.perf_band.currentData(), [])
+        for m in members:
+            it = QListWidgetItem(self._perf_icon(m["id"]), m["name"])
+            it.setData(Qt.UserRole, m["id"])
+            it.setToolTip(m["name"] + ("  (stays behind their gear)" if m["kind"] == "kit" else ""))
+            self.perf_grid.addItem(it)
+
+    def _sel_perf(self) -> int:
+        rows = self.perf_table.selectionModel().selectedRows() if self.perf_table.selectionModel() else []
+        i = rows[0].row() if rows else -1
+        return i if 0 <= i < len(self.settings.performers) else -1
+
+    def _perf_refresh(self, select=None):
+        perf = self.settings.performers
+        lib = perf_lib.library()["by_id"]
+        labels = dict((k, lbl) for k, lbl, _w in perf_lib.MOVES)
+        keep = self._sel_perf() if select is None else select
+        self.perf_table.blockSignals(True)
+        self.perf_table.setRowCount(len(perf))
+        for r, pf in enumerate(perf):
+            meta = lib.get(pf["id"], {"name": pf["id"]})
+            it = QTableWidgetItem(self._perf_icon(pf["id"]) if pf["id"] in lib else QIcon(), meta["name"])
+            self.perf_table.setItem(r, 0, it)
+            self.perf_table.setItem(r, 1, QTableWidgetItem(labels.get(pf.get("move"), pf.get("move", ""))))
+        self.perf_table.setIconSize(QSize(18, 32))
+        self.perf_table.blockSignals(False)
+        if 0 <= keep < len(perf):
+            self.perf_table.selectRow(keep)
+        else:
+            self.perf_table.clearSelection()
+        self._perf_selected()
+        st = self.settings
+        self._updating = True
+        (self.pf_fixed if st.perf_timing == "bpm" else self.pf_music).setChecked(True)
+        self.pf_bpm.setValue(int(st.perf_bpm))
+        k = self.pf_style.findData(st.perf_style)
+        self.pf_style.setCurrentIndex(max(k, 0))
+        self._updating = False
+
+    def _perf_selected(self):
+        i = self._sel_perf()
+        pf = self.settings.performers[i] if i >= 0 else None
+        for wdg in (self.pf_move, self.pf_energy, self.pf_size, self.pf_x, self.pf_depth, self.pf_offset, self.pf_flip):
+            wdg.setEnabled(pf is not None)
+        if pf:
+            self._perf_editor_from(pf)
+        self._dirty = True
+
+    def _perf_editor_from(self, pf):
+        kind = perf_lib.library()["by_id"].get(pf["id"], {}).get("kind", "stand")
+        self._perf_loading = True
+        self.pf_move.clear()
+        for k, lbl in perf_lib.moves_for(kind):
+            self.pf_move.addItem(lbl, k)
+        self.pf_move.setCurrentIndex(max(self.pf_move.findData(pf.get("move")), 0))
+        for key, wdg, mul in (("energy", self.pf_energy, 100), ("size", self.pf_size, 100), ("x", self.pf_x, 100),
+                              ("depth", self.pf_depth, 100), ("offset", self.pf_offset, 100)):
+            wdg.setValue(int(round(float(pf.get(key, 0)) * mul)))
+            val, fmt_, m2 = self.pf_vals[key]
+            val.setText(fmt_.format(float(pf.get(key, 0)) * m2))
+        self.pf_flip.setChecked(bool(pf.get("flip")))
+        self._perf_loading = False
+
+    def _perf_edit(self, **kw):
+        if getattr(self, "_perf_loading", False):
+            return
+        i = self._sel_perf()
+        if i < 0:
+            return
+        pf = self.settings.performers[i]
+        for k, val in kw.items():
+            if val is None:
+                continue
+            pf[k] = round(val, 3) if isinstance(val, float) else val
+            if k in self.pf_vals:
+                lab, fmt_, m2 = self.pf_vals[k]
+                lab.setText(fmt_.format(float(pf[k]) * m2))
+        if "move" in kw:
+            labels = dict((k, lbl) for k, lbl, _w in perf_lib.MOVES)
+            item = self.perf_table.item(i, 1)
+            if item:
+                item.setText(labels.get(pf["move"], pf["move"]))
+        self._changed()
+
+    def _perf_spot(self) -> float:
+        xs = [p["x"] for p in self.settings.performers]
+        for x in (0.5, 0.3, 0.7, 0.18, 0.82, 0.4, 0.6):
+            if all(abs(x - o) > 0.09 for o in xs):
+                return x
+        return 0.5
+
+    def add_performer(self, pid):
+        if self.settings.scene not in perf_lib.SCENES or not pid:
+            return
+        meta = perf_lib.library()["by_id"].get(pid, {"kind": "stand"})
+        pf = perf_lib.new_performer(pid, self._perf_spot(), 0.25 if meta["kind"] == "kit" else 0.65)
+        self.settings.performers.append(pf)
+        self._perf_refresh(select=len(self.settings.performers) - 1)
+        self._changed()
+
+    def add_band(self):
+        if self.settings.scene not in perf_lib.SCENES:
+            return
+        group = self.perf_band.currentData()
+        if self.settings.performers and QMessageBox.question(
+                self, "Add whole band", f"Replace the {len(self.settings.performers)} performer(s) on stage with "
+                                        f"the {group} band?") != QMessageBox.Yes:
+            return
+        self.settings.performers[:] = perf_lib.lineup(group)
+        self._perf_refresh(select=0)
+        self._changed()
+
+    def remove_performer(self):
+        i = self._sel_perf()
+        if i >= 0:
+            del self.settings.performers[i]
+            self._perf_refresh(select=min(i, len(self.settings.performers) - 1))
+            self._changed()
+
+    def clear_performers(self):
+        if self.settings.performers and QMessageBox.question(
+                self, "LyricViz", f"Take all {len(self.settings.performers)} performers off the stage?") == QMessageBox.Yes:
+            self.settings.performers.clear()
+            self._perf_refresh()
+            self._changed()
+
+    def perf_same_move(self):
+        i = self._sel_perf()
+        if i < 0:
+            return
+        mv = self.settings.performers[i]["move"]
+        lib = perf_lib.library()["by_id"]
+        for pf in self.settings.performers:
+            kind = lib.get(pf["id"], {}).get("kind", "stand")
+            ok = [k for k, _l in perf_lib.moves_for(kind)]
+            pf["move"] = mv if mv in ok else perf_lib.DEFAULT_MOVE.get(kind, "bounce")
+        self._perf_refresh(select=i)
+        self._changed()
+
+    def _outline_performer(self, img):
+        """Dashed box round the selected performer (preview only, never exported)."""
+        if not hasattr(self, "_perf_tab") or self.tabs.currentWidget() is not self._perf_tab:
+            return
+        i = self._sel_perf()
+        if i < 0 or self.settings.scene not in perf_lib.SCENES:
+            return
+        pf = self.settings.performers[i]
+        meta = perf_lib.library()["by_id"].get(pf["id"])
+        if not meta:
+            return
+        S = img.width()
+        feet_y, _ = perf_lib.stage_place(self.settings.scene, pf["depth"])
+        h = perf_lib.figure_height(pf["id"], S, pf["depth"], pf.get("size", 1.0), self.settings.scene)
+        wpx = h * meta["w"] / meta["h"]
+        p = QPainter(img)
+        pen = QPen(QColor(255, 255, 255, 230), max(2.0, S / 360))
+        pen.setStyle(Qt.DashLine)
+        p.setPen(pen)
+        p.drawRect(QRectF(pf["x"] * S - wpx / 2 - 4, feet_y * S - h - 4, wpx + 8, h + 8))
+        p.end()
+
     # preview interaction
     def _preview_press(self, x, y):
+        if self.tabs.currentWidget() is self._perf_tab and self.settings.scene in perf_lib.SCENES:
+            i = perf_lib.hit_test(1, x, y, self.settings)
+            if i >= 0:
+                self.perf_table.selectRow(i)
+                pf = self.settings.performers[i]
+                feet_y, _ = perf_lib.stage_place(self.settings.scene, pf["depth"])
+                self._drag = ("perf", i, x - pf["x"], y - feet_y)
+            else:
+                self._drag = None
+            return
         sts = self.settings.stickers
         hits = []
         for i, st in enumerate(sts):
@@ -2176,6 +2509,14 @@ class MainWindow(QMainWindow):
 
     def _preview_move(self, x, y):
         d = getattr(self, "_drag", None)
+        if d and d[0] == "perf":
+            if d[1] < len(self.settings.performers):
+                pf = self.settings.performers[d[1]]
+                pf["x"] = round(min(max(x - d[2], -0.05), 1.05), 3)
+                pf["depth"] = round(perf_lib.depth_from_y(self.settings.scene, y - d[3]), 3)
+                self._perf_editor_from(pf)
+                self._dirty = True
+            return
         if not d or d[0] >= len(self.settings.stickers):
             return
         st = self.settings.stickers[d[0]]
@@ -2189,6 +2530,10 @@ class MainWindow(QMainWindow):
             self._changed()
 
     def _preview_wheel(self, steps, shift):
+        if self.tabs.currentWidget() is self._perf_tab:
+            if self._sel_perf() >= 0:
+                self.pf_size.setValue(self.pf_size.value() + steps * 5)
+            return
         i = self._sel_sticker()
         if i < 0:
             return
@@ -2232,6 +2577,9 @@ class MainWindow(QMainWindow):
         (self.mode_tr if st.mode == "terrain" else self.mode_wf).setChecked(True)
         self.scene_btns[st.scene].setChecked(True)
         self._show_scene_page(st.scene)
+        if hasattr(self, "_perf_tab"):
+            self._perf_tab_state()
+            self._perf_refresh()
         for key, sl, scale in self._sliders:
             sl.setValue(int(getattr(st, key) * scale))
         self.card_chk.setChecked(st.title_card)
@@ -2327,6 +2675,7 @@ class MainWindow(QMainWindow):
         cs, ce = self._range()
         img, _ = self.renderer.render(self.analysis, self.t, self.settings, self.lines, cs, max(ce - cs, 0.1))
         self._outline_selected(img)
+        self._outline_performer(img)
         self.view.set_image(img)
         self.time_lbl.setText(f"{fmt(self.t)} / {fmt(self._dur())}")
         if not self.scrub.isSliderDown():
@@ -2662,8 +3011,14 @@ def selftest(out_path: str | None = None) -> int:
     for scene in SCENES:
         st = Settings(scene=scene, palette=SCENES[scene][1][0], crowd=True, title="Static Signal",
                       stickers=[stickers.new_sticker(stickers.library()["sets"][0]["stickers"][0]["id"], 18.0)])
+        if scene in perf_lib.SCENES:
+            st.performers = perf_lib.lineup("Rock")
+            missing = [pf["id"] for pf in st.performers if not (perf_lib.DIR / f"{pf['id']}.png").exists()]
+            if missing or len(perf_lib.library()["performers"]) < 40:
+                raise RuntimeError(f"performer art missing: {missing or len(perf_lib.library()['performers'])}")
         img, _ = r.render(a, 19.0, st, lines)
-        print(f"scene {scene}: {img.width()}x{img.height()}", flush=True)
+        print(f"scene {scene}: {img.width()}x{img.height()}"
+              + (f", {len(st.performers)} performers" if st.performers else ""), flush=True)
     r.release()
     py = whisper_env.chosen_python(data_dir())
     if py:
