@@ -2517,6 +2517,235 @@
    ]
   },
   {
+   "id": "anim-skullface",
+   "pack": "animated",
+   "era": "Any era",
+   "title": "Uncle Skullface (animated)",
+   "genres": [
+    "any"
+   ],
+   "animated": true,
+   "stickers": [
+    {
+     "id": "anim-skullface-walking",
+     "name": "Uncle Skullface walking",
+     "file": "anim/skullface/walking-walk1.png",
+     "w": 192,
+     "h": 199,
+     "stride": 0.42,
+     "frames": {
+      "walk": [
+       "anim/skullface/walking-walk1.png",
+       "anim/skullface/walking-walk2.png",
+       "anim/skullface/walking-walk3.png",
+       "anim/skullface/walking-walk4.png",
+       "anim/skullface/walking-walk5.png",
+       "anim/skullface/walking-walk6.png"
+      ]
+     },
+     "feet": 0.9799,
+     "default_motion": "walk",
+     "rate": 2
+    },
+    {
+     "id": "anim-skullface-running",
+     "name": "Uncle Skullface running",
+     "file": "anim/skullface/running-walk1.png",
+     "w": 192,
+     "h": 199,
+     "stride": 0.42,
+     "frames": {
+      "run": [
+       "anim/skullface/running-run1.png",
+       "anim/skullface/running-run2.png",
+       "anim/skullface/running-run3.png",
+       "anim/skullface/running-run4.png",
+       "anim/skullface/running-run5.png",
+       "anim/skullface/running-run6.png"
+      ],
+      "walk": [
+       "anim/skullface/running-walk1.png",
+       "anim/skullface/running-walk2.png",
+       "anim/skullface/running-walk3.png",
+       "anim/skullface/running-walk4.png",
+       "anim/skullface/running-walk5.png",
+       "anim/skullface/running-walk6.png"
+      ],
+      "air": [
+       "anim/skullface/running-air1.png"
+      ],
+      "land": [
+       "anim/skullface/running-land1.png"
+      ]
+     },
+     "feet": 0.9799,
+     "default_motion": "run",
+     "rate": 2
+    },
+    {
+     "id": "anim-skullface-dancing",
+     "name": "Uncle Skullface dancing",
+     "file": "anim/skullface/dancing-walk1.png",
+     "w": 192,
+     "h": 199,
+     "stride": 0.42,
+     "frames": {
+      "walk": [
+       "anim/skullface/dancing-walk1.png",
+       "anim/skullface/dancing-walk2.png",
+       "anim/skullface/dancing-walk3.png",
+       "anim/skullface/dancing-walk4.png",
+       "anim/skullface/dancing-walk5.png",
+       "anim/skullface/dancing-walk6.png"
+      ],
+      "air": [
+       "anim/skullface/dancing-air1.png"
+      ],
+      "land": [
+       "anim/skullface/dancing-land1.png"
+      ]
+     },
+     "feet": 0.9799,
+     "default_motion": "dance",
+     "rate": 1
+    },
+    {
+     "id": "anim-skullface-punching",
+     "name": "Uncle Skullface throwing punches",
+     "file": "anim/skullface/punching-act1.png",
+     "w": 192,
+     "h": 199,
+     "stride": 0.42,
+     "frames": {
+      "act": [
+       "anim/skullface/punching-act1.png",
+       "anim/skullface/punching-act2.png",
+       "anim/skullface/punching-act3.png",
+       "anim/skullface/punching-act4.png",
+       "anim/skullface/punching-act5.png",
+       "anim/skullface/punching-act6.png"
+      ]
+     },
+     "feet": 0.9799,
+     "default_motion": "act",
+     "rate": 2
+    },
+    {
+     "id": "anim-skullface-falling",
+     "name": "Uncle Skullface falling over",
+     "file": "anim/skullface/falling-act1.png",
+     "w": 192,
+     "h": 199,
+     "stride": 0.42,
+     "frames": {
+      "act": [
+       "anim/skullface/falling-act1.png",
+       "anim/skullface/falling-act2.png",
+       "anim/skullface/falling-act3.png",
+       "anim/skullface/falling-act4.png",
+       "anim/skullface/falling-act5.png",
+       "anim/skullface/falling-act6.png"
+      ]
+     },
+     "feet": 0.9799,
+     "default_motion": "act",
+     "rate": 2,
+     "once": true
+    },
+    {
+     "id": "anim-skullface-talking",
+     "name": "Uncle Skullface talking",
+     "file": "anim/skullface/talking-act1.png",
+     "w": 192,
+     "h": 199,
+     "stride": 0.42,
+     "frames": {
+      "act": [
+       "anim/skullface/talking-act1.png",
+       "anim/skullface/talking-act2.png",
+       "anim/skullface/talking-act3.png",
+       "anim/skullface/talking-act4.png",
+       "anim/skullface/talking-act5.png",
+       "anim/skullface/talking-act6.png",
+       "anim/skullface/talking-act7.png",
+       "anim/skullface/talking-act8.png",
+       "anim/skullface/talking-act9.png",
+       "anim/skullface/talking-act10.png",
+       "anim/skullface/talking-act11.png",
+       "anim/skullface/talking-act12.png"
+      ]
+     },
+     "feet": 0.9799,
+     "default_motion": "act",
+     "rate": 2
+    },
+    {
+     "id": "anim-skullface-cheering",
+     "name": "Uncle Skullface cheering",
+     "file": "anim/skullface/cheering-act1.png",
+     "w": 192,
+     "h": 199,
+     "stride": 0.42,
+     "frames": {
+      "act": [
+       "anim/skullface/cheering-act1.png",
+       "anim/skullface/cheering-act2.png",
+       "anim/skullface/cheering-act3.png",
+       "anim/skullface/cheering-act4.png",
+       "anim/skullface/cheering-act5.png",
+       "anim/skullface/cheering-act6.png"
+      ]
+     },
+     "feet": 0.9799,
+     "default_motion": "act",
+     "rate": 2
+    },
+    {
+     "id": "anim-skullface-laughing",
+     "name": "Uncle Skullface laughing",
+     "file": "anim/skullface/laughing-act1.png",
+     "w": 192,
+     "h": 199,
+     "stride": 0.42,
+     "frames": {
+      "act": [
+       "anim/skullface/laughing-act1.png",
+       "anim/skullface/laughing-act2.png",
+       "anim/skullface/laughing-act3.png",
+       "anim/skullface/laughing-act4.png",
+       "anim/skullface/laughing-act5.png",
+       "anim/skullface/laughing-act6.png"
+      ]
+     },
+     "feet": 0.9799,
+     "default_motion": "act",
+     "rate": 2
+    },
+    {
+     "id": "anim-skullface-idle",
+     "name": "Uncle Skullface standing around",
+     "file": "anim/skullface/idle-act1.png",
+     "w": 192,
+     "h": 199,
+     "stride": 0.42,
+     "frames": {
+      "act": [
+       "anim/skullface/idle-act1.png",
+       "anim/skullface/idle-act2.png",
+       "anim/skullface/idle-act3.png",
+       "anim/skullface/idle-act4.png",
+       "anim/skullface/idle-act5.png",
+       "anim/skullface/idle-act6.png"
+      ]
+     },
+     "feet": 0.9799,
+     "default_motion": "act",
+     "rate": 1
+    }
+   ],
+   "note": "Uncle Skullface is NiteMayr's branding character: free to use in videos you make with LyricViz. Any other use: CC BY-SA 4.0, credit \"Uncle Skullface by NiteMayr (Uncle Kevin)\"."
+  },
+  {
    "id": "anim-monsters",
    "pack": "animated",
    "era": "Any era",

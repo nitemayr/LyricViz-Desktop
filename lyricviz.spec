@@ -8,6 +8,7 @@ datas = [
     ("lyricviz_app/crowd", "lyricviz_app/crowd"),
     ("lyricviz_app/scenes", "lyricviz_app/scenes"),
     ("lyricviz_app/performers", "lyricviz_app/performers"),
+    ("lyricviz_app/scribbles", "lyricviz_app/scribbles"),
     ("lyricviz_app/align_worker.py", "lyricviz_app"),   # run by the separate Whisper Python
     ("lyricviz_app/fonts", "lyricviz_app/fonts"),
     ("lyricviz_app/icons", "lyricviz_app/icons"),

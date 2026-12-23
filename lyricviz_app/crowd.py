@@ -116,7 +116,12 @@ def _delayed(env: np.ndarray, fps: int, t: float, people: dict) -> np.ndarray:
     return (v * people["w"]).sum(1)
 
 
-def draw(p: QPainter, size: int, t: float, beat: float, bass: float, settings, palette: dict, analysis=None):
+def draw(p: QPainter, size: int, t: float, beat: float, bass: float, settings, palette: dict, analysis=None,
+         width: int | None = None, height: int | None = None):
+    """size: the frame's shorter side (the crowd scales with it); width/height: the frame (default square).
+    The crowd stands on the bottom edge and fills the width."""
+    W = width or size
+    H = height or size
     rows = ROW_SETS.get(int(settings.crowd_rows), ROW_SETS[2])
     front_h = settings.crowd_height * size
     if settings.crowd_color == "palette":
@@ -128,13 +133,13 @@ def draw(p: QPainter, size: int, t: float, beat: float, bass: float, settings, p
     bop = settings.crowd_bop
     for strip_n, depth in rows:
         h = int(front_h * HEIGHT_K[depth])
-        img = _row_image(settings.crowd_style, strip_n, depth, size, h, body, line, haze)
+        img = _row_image(settings.crowd_style, strip_n, depth, W, h, body, line, haze)
         if img is None:
             continue
-        top = size - front_h * LIFT_K[depth] - h
+        top = H - front_h * LIFT_K[depth] - h
         amp = bop * h * 0.085 * BOP_K[depth]
-        n_cols = max(8, int(size / max(h * 0.32, 8)))
-        cw = size / n_cols
+        n_cols = max(8, int(W / max(h * 0.32, 8)))
+        cw = W / n_cols
         ppl = _people(n_cols, depth, analysis.fps if analysis is not None else 30)
         if analysis is not None:
             b_beat = _delayed(analysis.env[:, 5], analysis.fps, t, ppl)

@@ -32,7 +32,7 @@ uniform vec4 u_cone[32]; uniform float u_cband[32]; uniform int u_ncone;
 uniform vec4 u_horn[12]; uniform int u_nhorn;
 uniform vec4 u_band;            // bass, lowmid, mid, high
 uniform float u_react, u_beat, u_level, u_time, u_bg, u_kick, u_sway, u_zoom, u_travel;
-uniform float u_lights, u_rings, u_aspect, u_lod, u_stage;
+uniform float u_lights, u_rings, u_aspect, u_lod, u_stage, u_fa, u_fh, u_draw2d;   // frame width, height / shorter side
 uniform vec3 c_top, c_horizon, c_body, c_line, c_beam, c_ring, c_glow;
 in vec2 v_uv; out vec4 frag;
 
@@ -49,6 +49,7 @@ void geo(float side, out float H, out float W, out float cx, out float floor_y){
         H = 0.80 * u_zoom; W = H * u_aspect; floor_y = 0.965;
         cx = 0.5 + side * (0.055 + 0.5 * W * 0.92);
     }
+    cx += side * (u_fa - 1.0) * 0.5 * 0.92;      // widescreen: the stacks move out towards the edges
 }
 
 vec2 to_art(vec2 p, float side, out float inside){
@@ -68,7 +69,7 @@ vec4 stack(vec2 p, float side, out float glow){
     float inside;
     vec2 a = to_art(p, side, inside);
     glow = 0.0;
-    if (inside < 0.5) return vec4(0.0);
+    if (inside < 0.5 || u_draw2d < 0.5) return vec4(0.0);      // 3D stacks are drawn over this instead
     vec2 s = a;
     for (int i = 0; i < u_ncone; i++){
         vec4 c = u_cone[i];
@@ -90,20 +91,23 @@ vec4 stack(vec2 p, float side, out float glow){
 }
 
 void main(){
-    vec2 p = vec2(v_uv.x, 1.0 - v_uv.y);
+    // the design square is 0..1 on the frame's shorter side. Widescreen extends x past 0..1 on both sides;
+    // vertical keeps the floor on the bottom edge and extends upwards (p.y < 0 is the extra sky)
+    vec2 p = vec2((v_uv.x - 0.5) * u_fa + 0.5, 1.0 - v_uv.y * u_fh);
+    float TOP = 1.0 - u_fh;                       // p.y at the top edge of the frame
     // backdrop: gradient, haze and stage light beams
-    vec3 col = mix(c_top, c_horizon, smoothstep(0.0, 1.0, p.y));
+    vec3 col = mix(c_top, c_horizon, smoothstep(TOP, 1.0, p.y));
     float lv = 0.35 + 0.65 * u_level * u_bg + 0.4 * u_beat * u_bg;
     // Stage look: lighting truss across the top with lamps that flash on the beat
     if (u_stage > 0.5){
-        float ty = 0.055;
+        float ty = TOP + 0.055;                  // the truss hangs from the top of the frame
         float bar = smoothstep(0.004, 0.0, abs(p.y - (ty - 0.018))) + smoothstep(0.004, 0.0, abs(p.y - (ty + 0.018)));
-        float zx = fract(p.x * 28.0);
+        float zx = fract(p.x * 28.0 + 28.0);
         float zig = smoothstep(0.004, 0.0, abs((p.y - ty + 0.018) / 0.036 - abs(zx * 2.0 - 1.0)) * 0.036)
                     * step(abs(p.y - ty), 0.018);
         col = mix(col, c_line * 0.45, clamp(bar + zig * 0.8, 0.0, 1.0));
         for (int i = 0; i < 6; i++){
-            vec2 lp = vec2(0.1 + float(i) * 0.16, ty + 0.034);
+            vec2 lp = vec2(0.5 + (0.1 + float(i) * 0.16 - 0.5) * u_fa, ty + 0.034);
             float d = length((p - lp) * vec2(1.0, 1.1));
             float on = 0.45 + 0.55 * (mod(float(i), 2.0) < 1.0 ? u_beat : u_band.z) * u_bg;
             col = mix(col, c_line * 0.3, smoothstep(0.016, 0.012, d));
@@ -113,7 +117,8 @@ void main(){
     if (u_lights > 0.5){
         for (int i = 0; i < 4; i++){
             float fi = float(i);
-            vec2 o = u_stage > 0.5 ? vec2(0.1 + (fi + 0.5) * 0.2, 0.09) : vec2(0.2 + fi * 0.2, -0.05);
+            vec2 o = u_stage > 0.5 ? vec2(0.1 + (fi + 0.5) * 0.2, TOP + 0.09) : vec2(0.2 + fi * 0.2, TOP - 0.05);
+            o.x = 0.5 + (o.x - 0.5) * u_fa;
             float ang = sin(u_time * (0.35 + fi * 0.07) + fi * 1.7) * 0.45;
             vec2 dir = vec2(sin(ang), cos(ang));
             vec2 r = p - o;

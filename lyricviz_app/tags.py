@@ -77,3 +77,15 @@ def read_tags(path) -> dict:
     d["featuring"] = _join(*feats)
     d["lyrics"] = d["lyrics"].replace("\r\n", "\n").replace("\r", "\n").strip()
     return d
+
+
+def extract_cover(path, dest) -> bool:
+    """Save the file's embedded cover art (the attached picture) as a PNG at dest. True if there was one."""
+    dest = Path(dest)
+    try:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([ffmpeg_exe(), "-v", "error", "-i", str(path), "-an", "-map", "0:v:0", "-frames:v", "1",
+                        "-update", "1", "-y", str(dest)], capture_output=True, timeout=30, **_no_window())
+    except Exception:
+        return False
+    return dest.exists() and dest.stat().st_size > 100

@@ -30,7 +30,8 @@ OUT_STYLES = [("pop", "Pop"), ("fade", "Fade"), ("slide-left", "Slide out left")
               ("slide-down", "Slide down"), ("spin", "Spin out"), ("none", "Cut")]
 MOTIONS = [("still", "Still"), ("float", "Float"), ("wobble", "Wobble"), ("spin", "Slow spin"),
            ("drift", "Drift across"), ("shake", "Shake"), ("walk", "Walk across"), ("run", "Run across"),
-           ("hop", "Hop across to the beat"), ("dance", "Dance in place")]
+           ("hop", "Hop across to the beat"), ("dance", "Dance in place"),
+           ("act", "Act it out (in place, on the beat)")]
 CROSSING = ("walk", "run", "hop")          # these go from one edge of the screen to the other
 DIRECTIONS = [("right", "Left to right →"), ("left", "← Right to left")]
 IN_DUR, OUT_DUR = 0.45, 0.35
@@ -215,19 +216,19 @@ def _cycle(frames: list, cycles: float) -> str:
     return frames[int(math.floor((cycles % 1.0) * len(frames))) % len(frames)]
 
 
-def animate(st: dict, t: float, analysis=None) -> dict | None:
+def animate(st: dict, t: float, analysis=None, aspect: float = 1.0) -> dict | None:
     """Walk / run / hop / dance state at t: x, y offset (dy, up), frame, mirror, squash; None for other motions."""
     m = st.get("motion")
-    if m not in ("walk", "run", "hop", "dance"):
+    if m not in ("walk", "run", "hop", "dance", "act"):
         return None
     meta, w, h = _sprite(st)
     frames = (meta or {}).get("frames", {})
-    walk = frames.get("walk") or [None]
+    walk = frames.get("walk") or frames.get("act") or [None]
     run = frames.get("run") or walk
     s, e = st["start"], st["end"]
     left = st.get("dir", "right") == "left"
     amt = st.get("beat", 1.0)
-    w = w or st.get("size", 0.2)
+    w = (w or st.get("size", 0.2)) / aspect          # as a fraction of the frame width
     h = h or st.get("size", 0.2)
     out = {"x": st["x"], "dy": 0.0, "frame": walk[0], "mirror": left, "sx": 1.0, "sy": 1.0}
     B = _clock(analysis, t)
@@ -271,6 +272,17 @@ def animate(st: dict, t: float, analysis=None) -> dict | None:
             out["frame"] = frames.get("land", [None])[0] or walk[n % len(walk)]
         else:
             out["frame"] = frames.get("air", [None])[0] or walk[(n + 1) % len(walk)]
+    elif m == "act":  # act it out: step through the frames on the beat, facing one way; one-shots hold the end
+        act = frames.get("act") or walk
+        rate = float((meta or {}).get("rate", 2))
+        if (meta or {}).get("once"):
+            k = int(math.floor(max(B - _clock(analysis, s), 0.0) * rate))
+            out["frame"] = act[min(k, len(act) - 1)]
+        else:
+            out["frame"] = act[int(math.floor(B * rate)) % len(act)]
+        ph = B - math.floor(B)
+        hitk = math.exp(-ph * 6.0)
+        out["sy"], out["sx"] = 1 - 0.035 * hitk * amt, 1 + 0.02 * hitk * amt
     else:  # dance in place: face the other way every beat, bop, a new pose each beat, jump on big hits
         n, ph = int(math.floor(B)), B - math.floor(B)
         out["mirror"] = left != (n % 2 == 1)
@@ -284,16 +296,17 @@ def animate(st: dict, t: float, analysis=None) -> dict | None:
     return out
 
 
-def transform(st: dict, t: float, beat: float, bass: float, analysis=None):
+def transform(st: dict, t: float, beat: float, bass: float, analysis=None, aspect: float = 1.0, fh: float = 1.0):
+    """aspect: frame width / shorter side; fh: frame height / shorter side (1, 1 for square)."""
     """(x, y, scale, rotation_deg, alpha) at time t, or None when the sticker isn't on screen."""
     s, e = st["start"], st["end"]
     if t < s or t > e:
         return None
     x, y, sc, rot, a = st["x"], st["y"], 1.0, st.get("rot", 0.0), 1.0
-    an = animate(st, t, analysis)
+    an = animate(st, t, analysis, aspect)
     if an is not None:
         x = an["x"]
-        y -= an["dy"]
+        y -= an["dy"] / fh
     ph = _phase(st)
     # entrance
     k = min((t - s) / IN_DUR, 1.0)
@@ -358,13 +371,18 @@ def transform(st: dict, t: float, beat: float, bass: float, analysis=None):
 
 
 def draw(p: QPainter, size: int, t: float, beat: float, bass: float, stickers: list, selected: int = -1,
-         analysis=None):
+         analysis=None, width: int | None = None, height: int | None = None):
+    """size: the frame's shorter side (sticker sizes are fractions of it); width/height: the frame
+    (x is a fraction of the width, y of the height)."""
+    W = width or size
+    H = height or size
+    aspect = W / size
     p.setRenderHint(QPainter.SmoothPixmapTransform)
     for i, st in enumerate(stickers):
-        tr = transform(st, t, beat, bass, analysis)
+        tr = transform(st, t, beat, bass, analysis, aspect, H / size)
         if not tr:
             continue
-        an = animate(st, t, analysis)
+        an = animate(st, t, analysis, aspect)
         img = frame_image(an["frame"]) if an and an.get("frame") else image(st["id"])
         if img is None:
             continue
@@ -380,12 +398,12 @@ def draw(p: QPainter, size: int, t: float, beat: float, bass: float, stickers: l
             meta = library()["by_id"].get(st["id"], ({},))[0]
             feet = meta.get("feet", 1.0) if meta.get("frames") else 0.5
             # squash and mirror about the feet, so landings press into the ground
-            p.translate(x * size, y * size + (feet - 0.5) * h)
+            p.translate(x * W, y * H + (feet - 0.5) * h)
             p.rotate(rot)
             p.scale(an["sx"] * (-1 if an["mirror"] else 1), an["sy"])
             p.drawImage(QRectF(-w / 2, -feet * h, w, h), img)
         else:
-            p.translate(x * size, y * size)
+            p.translate(x * W, y * H)
             p.rotate(rot)
             p.drawImage(QRectF(-w / 2, -h / 2, w, h), img)
         p.restore()

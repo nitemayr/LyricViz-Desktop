@@ -73,7 +73,8 @@ class ExportJob(QThread):
         super().__init__()
         self.audio_path, self.samples = audio_path, samples
         self.settings, self.lines = copy.deepcopy(settings), copy.deepcopy(lines)
-        self.out_path, self.size, self.fps = out_path, size, fps
+        self.out_path, self.fps = out_path, fps
+        self.size = (size, size) if isinstance(size, int) else (int(size[0]), int(size[1]))   # (width, height)
         self.start_t = max(0.0, start)
         self.end_t = min(end or duration, duration)
         self.codec = codec if codec in CODECS else "x264"
@@ -106,7 +107,7 @@ class ExportJob(QThread):
             fo = max(0.0, clip - fade)
             tmp_out = str(Path(self.out_path).with_suffix(".partial.mp4"))
             cmd = [self.ffmpeg, "-y", "-v", "error",
-                   "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{self.size}x{self.size}",
+                   "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{self.size[0]}x{self.size[1]}",
                    "-r", str(self.fps), "-i", "-",
                    "-ss", f"{self.start_t:.3f}", "-t", f"{clip:.3f}", "-i", self.audio_path,
                    "-map", "0:v:0", "-map", "1:a:0", "-t", f"{clip:.3f}",

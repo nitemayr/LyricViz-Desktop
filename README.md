@@ -136,6 +136,8 @@ lyricviz_app/
   speakers.py      Speaker Stacks and Stage scenes (drawing in scenes/, cone map, pump shader, stage floor)
   performers.py    performers for those scenes: library (performers/), beat clock, moves, drawing
   storm.py         Etherwave Storm sky, lightning timing and rain
+  speakers3d.py    3D Speaker Stacks: GLB reader, cone animation, placement (scenes/speaker_stacks.glb)
+  scribbles.py     scribble layers (scribbles/)
   crowd.py         bopping crowd silhouettes;  crowd/  the cut strips
   icons/           app icon (logo.png, PNG sizes, lyricviz.ico for Windows, lyricviz.icns for macOS)
   stickers.py      sticker library (sets, genres, eras), animation and drawing

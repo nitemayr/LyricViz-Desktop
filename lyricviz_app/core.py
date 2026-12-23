@@ -358,6 +358,7 @@ SCENES = {  # scene -> (label, palettes that suit it; first is the default)
     "flowers": ("Flowers", ["Spring Meadow", "Golden Hour", "Moonflowers"]),
     "road": ("Endless Road", ["Outrun", "Etherwave", "Nightdrive"]),
     "speakers": ("Speaker Stacks", ["Club Night", "Sound System", "Ink Poster"]),
+    "stacks3d": ("3D Speaker Stacks", ["Club Night", "Sound System", "Violet Rain"]),
     "stage": ("Stage", ["Club Night", "Sound System", "Ink Poster"]),
     "storm": ("Etherwave Storm", ["Etherwave Storm", "Thunderhead", "Violet Rain"]),
 }
@@ -396,10 +397,37 @@ class Settings:
     text_pulse: bool = True            # lyric line breathes on the beat
     underline_word: bool = False       # bar grows under the word being sung (not colour-dependent)
     stickers: list = field(default_factory=list)   # placed stickers, see stickers.py
+    stacks_3d: bool = False            # Stage look: the 3D stacks instead of the line drawings
+    frame: str = "square"              # square (1:1) | wide (16:9): the export size picks it, the preview follows
+    export_size: list = field(default_factory=lambda: [1080, 1080])
     performers: list = field(default_factory=list)  # Stage / Speaker Stacks performers, see performers.py
     perf_style: str = "drawn"          # drawn | neon | silhouette
     perf_timing: str = "music"         # music (the song's beats) | bpm (fixed tempo)
     perf_bpm: float = 120.0
+    cover: bool = False                # show the cover art in the middle of the frame (cover.py)
+    cover_file: str = ""               # the image: extracted from the MP3, or one the user picked
+    cover_from_mp3: bool = False       # cover_file came from the song's tags (re-extracted when the song loads)
+    cover_hide_lyrics: bool = True     # the cover instead of the lyrics
+    cover_motion: str = "float"        # float | pulse | shake | wobble | still
+    cover_outline: str = "spectrum"    # spectrum | glow | frame | none
+    cover_size: float = 0.5            # fraction of the frame's shorter side
+    spectrum: bool = False             # rainbow spectrum bars on the frame's edges (spectrum.py)
+    spectrum_layout: str = "corners"   # corners | wings | sides | frame
+    spectrum_style: str = "bars"       # bars | lines | blocks
+    spectrum_colors: str = "rainbow"   # rainbow | cycle | palette
+    spectrum_c1: str = "#ff3fb4"       # custom gradient, lows to highs
+    spectrum_c2: str = "#3fe0ff"
+    spectrum_bars: int = 48
+    spectrum_height: float = 0.15      # how far the bars reach in, fraction of the shorter side
+    spectrum_opacity: float = 0.7 
+    spectrum_react: float = 1.0        # beat pulse
+    spectrum_glow: bool = True
+    scribbles: bool = False            # "crazy nonsense" scribble layers behind everything (scribbles.py)
+    scribble_style: str = "chalk"      # chalk | palette | drawn
+    scribble_layers: int = 3
+    scribble_opacity: float = 1.0
+    scribble_speed: float = 1.0
+    scribble_react: float = 1.0
     crowd: bool = False                # silhouette crowd along the bottom, bopping to the music
     crowd_style: str = "rave"          # rave | concert
     crowd_rows: int = 2                # 1-3 rows for depth
@@ -457,3 +485,36 @@ def mode_at(t: float, settings: Settings, xfade: float = 1.2) -> float:
         x = min(max((t - ts) / xfade, 0.0), 1.0)
         m = m + (target - m) * (x * x * (3 - 2 * x))
     return m
+
+
+FRAMES = {"square": 1.0, "wide": 16 / 9, "tall": 9 / 16}
+
+
+def frame_aspect(settings) -> float:
+    """Width / height of the frame."""
+    return FRAMES.get(getattr(settings, "frame", "square"), 1.0)
+
+
+def frame_dims(short: int, frame: str) -> tuple[int, int]:
+    """(width, height) in pixels for a frame whose shorter side is `short`; rounded to even numbers for encoders."""
+    a = FRAMES.get(frame, 1.0)
+    w, h = (short * a, short) if a >= 1 else (short, short / a)
+    return int(round(w / 2) * 2), int(round(h / 2) * 2)
+
+
+# looks that don't suit a frame shape: (look, frame) -> (level, message). "warn" shows ⚠, "info" shows ℹ.
+FRAME_NOTES = {
+    ("speakers", "tall"): ("warn", "Speaker Stacks is cramped in a vertical frame: the two stacks nearly meet in the "
+                                   "middle and performers overlap them. Lower Stack size on the Look tab to about "
+                                   "0.75, or use the Stage look, which fits vertical video better."),
+    ("stacks3d", "tall"): ("warn", "3D Speaker Stacks is cramped in a vertical frame: the two stacks nearly meet in "
+                                   "the middle and performers overlap them. Lower Stack size on the Look tab to about "
+                                   "0.75, or use the Stage look, which fits vertical video better."),
+    ("stage", "tall"): ("info", "In a vertical frame about three performers fit side by side; with a whole band, "
+                                "drag a few of them further back on the Performers tab."),
+}
+
+
+def frame_note(scene: str, frame: str):
+    """(level, message) when this look doesn't suit this frame shape, else None."""
+    return FRAME_NOTES.get((scene, frame))

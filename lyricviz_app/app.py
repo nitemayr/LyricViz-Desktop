@@ -22,6 +22,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QButtonGroup, QC
 
 from . import core, stickers
 from . import crowd as crowd_lib
+from . import scribbles as scribble_lib
+from . import cover as cover_lib
+from . import spectrum as spectrum_lib
 from . import performers as perf_lib
 from . import tags as tags_lib
 from . import whisper_env
@@ -31,6 +34,16 @@ from .renderer import DEFAULT_FONT, FrameRenderer, bundled_fonts, make_font
 
 AUDIO_EXT = {".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac", ".opus"}
 PREVIEW_SIZE = 720
+# export sizes: label, (width, height), frame. Square first (social feeds), then standard 16:9 video
+SIZES = [("1080 × 1080  square (Instagram / TikTok feed)", (1080, 1080), "square"),
+         ("720 × 720  square", (720, 720), "square"),
+         ("1440 × 1440  square", (1440, 1440), "square"),
+         ("2160 × 2160  square", (2160, 2160), "square"),
+         ("1920 × 1080  1080p widescreen (YouTube, TV)", (1920, 1080), "wide"),
+         ("1280 × 720  720p widescreen", (1280, 720), "wide"),
+         ("854 × 480  480p widescreen", (854, 480), "wide"),
+         ("1080 × 1920  vertical 9:16 (TikTok, Reels, Shorts)", (1080, 1920), "tall"),
+         ("720 × 1280  vertical 9:16", (720, 1280), "tall")]
 # (label, max seconds); None = unlimited, -1 = custom
 LENGTHS = [("Unlimited (whole song)", None), ("1 min  (Imgur)", 60), ("2 min", 120),
            ("3 min  (Bluesky)", 180), ("4 min", 240), ("5 min", 300), ("Custom…", -1)]
@@ -161,6 +174,15 @@ class LoadJob(QThread):
                 found = tags_lib.read_tags(self.path)
             except Exception:
                 found = {}
+            try:   # embedded cover art, saved where projects can find it again
+                import hashlib
+                pth = Path(self.path)
+                key = hashlib.sha1(f"{pth.resolve()}|{pth.stat().st_mtime}".encode()).hexdigest()[:16]
+                dest = data_dir() / "covers" / f"{key}.png"
+                if dest.exists() or tags_lib.extract_cover(pth, dest):
+                    found["cover"] = str(dest)
+            except Exception:
+                pass
             self.loaded.emit(y, core.analyze(y, 30), found)
         except Exception as e:
             self.failed.emit(str(e))
@@ -208,7 +230,7 @@ class StickerGrid(QListWidget):
 
 
 class PreviewView(QLabel):
-    """Square preview that scales the rendered frame, accepts drops, and lets stickers be dragged."""
+    """Preview that scales the rendered frame (square or widescreen), accepts drops, and lets stickers be dragged."""
     pressed = Signal(float, float)
     moved = Signal(float, float)
     released = Signal()
@@ -236,19 +258,25 @@ class PreviewView(QLabel):
         self._pix = QPixmap.fromImage(img)
         self._rescale()
 
+    def _shown(self):
+        """(x0, y0, w, h) of the frame as shown in the widget, whatever its shape."""
+        a = self._pix.width() / max(self._pix.height(), 1) if self._pix else 1.0
+        w = min(self.width(), self.height() * a)
+        h = w / a
+        return (self.width() - w) / 2, (self.height() - h) / 2, w, h
+
     def _rescale(self):
         if self._pix:
-            side = min(self.width(), self.height())
-            self.setPixmap(self._pix.scaled(side, side, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            _x, _y, w, h = self._shown()
+            self.setPixmap(self._pix.scaled(int(w), int(h), Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self._rescale()
 
     def _norm(self, pos):
-        side = min(self.width(), self.height())
-        x0, y0 = (self.width() - side) / 2, (self.height() - side) / 2
-        return (pos.x() - x0) / max(side, 1), (pos.y() - y0) / max(side, 1)
+        x0, y0, w, h = self._shown()
+        return (pos.x() - x0) / max(w, 1), (pos.y() - y0) / max(h, 1)
 
     def mousePressEvent(self, e):
         if self._pix and e.button() == Qt.LeftButton:
@@ -697,6 +725,7 @@ class MainWindow(QMainWindow):
         gl.addWidget(self._check("headstones", "Headstones, crosses and obelisks"), 3, 0, 1, 2)
         gl.addWidget(self._check("wisps", "Will-o'-wisps (flicker with the highs)"), 4, 0, 1, 2)
         self.scene_stack.addWidget(g)
+        pages = {}
         for title, rows in (
                 ("Mushrooms", [("slider", "reactivity", "Mushrooms react to music", 0.0, 2.0),
                                ("hint", "0 = still. Higher = caps squash and glow on the beat, each on its own "
@@ -723,6 +752,15 @@ class MainWindow(QMainWindow):
                                     ("check", "headstones", "Stage light beams"),
                                     ("check", "wisps", "Sound rings from the subs"),
                                     ("hint", "Put a band in front of the stacks on the Performers tab.")]),
+                ("3D Speaker Stacks", [("hint", "Two 3D sound-system stacks: every cone pushes out with its own "
+                                                "part of the music (subs buzz on heavy bass), the festoon bulbs "
+                                                "chase, the neon trims flash, and the stacks hop on the beat. Camera "
+                                                "drift slowly moves round them."),
+                                       ("slider", "reactivity", "Cones pump with the music", 0.0, 2.0),
+                                       ("slider", "height_scale", "Stack size", 0.7, 1.25),
+                                       ("check", "headstones", "Stage light beams"),
+                                       ("check", "wisps", "Sound rings from the subs"),
+                                       ("hint", "Put a band in front of the stacks on the Performers tab.")]),
                 ("Etherwave Storm", [("hint", "The Synthwave ground under a storm: lightning strikes on the song's "
                                               "biggest beats and the rain gets heavier when the music is louder."),
                                      ("slider", "reactivity", "Ground reacts to the music", 0.0, 2.0),
@@ -732,6 +770,7 @@ class MainWindow(QMainWindow):
                                      ("check", "wisps", "Rain")]),
                 ("Stage", [("hint", "A stage with a lighting truss, the speaker stacks pushed back to the corners, "
                                     "and room for performers: add them on the Performers tab."),
+                           ("check", "stacks_3d", "3D speaker stacks (off: the ink drawings)"),
                            ("slider", "reactivity", "Cones pump with the music", 0.0, 2.0),
                            ("slider", "height_scale", "Stack size", 0.7, 1.25),
                            ("check", "headstones", "Light beams from the truss"),
@@ -749,7 +788,9 @@ class MainWindow(QMainWindow):
                     gl.addWidget(lab, r, 0, 1, 2)
                 else:
                     gl.addWidget(self._check(row[1], row[2]), r, 0, 1, 2)
-            self.scene_stack.addWidget(g)
+            pages[title] = g
+        for key in list(SCENES)[3:]:                 # pages in the same order as the looks, matched by name
+            self.scene_stack.addWidget(pages[SCENES[key][0]])
         v.addWidget(self.scene_stack)
         self._show_scene_page(self.settings.scene)
 
@@ -802,6 +843,120 @@ class MainWindow(QMainWindow):
         c.addWidget(QLabel("Bop"), 5, 0)
         c.addWidget(self._slider("crowd_bop", 0.0, 2.0), 5, 1)
         v.addWidget(gc)
+
+        gcv = QGroupBox("Cover art")
+        cv = QGridLayout(gcv)
+        self.cover_thumb = QLabel("No cover")
+        self.cover_thumb.setFixedSize(96, 96)
+        self.cover_thumb.setAlignment(Qt.AlignCenter)
+        self.cover_thumb.setStyleSheet("border: 1px solid #3a4046; border-radius: 6px;")
+        cv.addWidget(self.cover_thumb, 0, 0, 4, 1)
+        self.cover_mp3_btn = QPushButton("Use the song's cover")
+        self.cover_mp3_btn.setToolTip("The cover art embedded in the MP3's tags")
+        self.cover_mp3_btn.clicked.connect(self.use_mp3_cover)
+        self.cover_pick_btn = QPushButton("Choose image…")
+        self.cover_pick_btn.clicked.connect(self.pick_cover)
+        self.cover_rm_btn = QPushButton("Remove")
+        self.cover_rm_btn.clicked.connect(self.remove_cover)
+        bl = QHBoxLayout()
+        for b in (self.cover_mp3_btn, self.cover_pick_btn, self.cover_rm_btn):
+            bl.addWidget(b)
+        cv.addLayout(bl, 0, 1, 1, 2)
+        self.cover_lbl = QLabel("")
+        self.cover_lbl.setWordWrap(True)
+        cv.addWidget(self.cover_lbl, 1, 1, 1, 2)
+        self.cover_chk = self._check("cover", "Show the cover in the middle")
+        cv.addWidget(self.cover_chk, 2, 1, 1, 2)
+        cv.addWidget(self._check("cover_hide_lyrics", "Instead of the lyrics (off: lyrics above it)"), 3, 1, 1, 2)
+        self.cover_motion = QComboBox()
+        for k, label in cover_lib.MOTIONS:
+            self.cover_motion.addItem(label, k)
+        self.cover_motion.currentIndexChanged.connect(lambda _i: self._set("cover_motion", self.cover_motion.currentData()))
+        self.cover_outline = QComboBox()
+        for k, label in cover_lib.OUTLINES:
+            self.cover_outline.addItem(label, k)
+        self.cover_outline.currentIndexChanged.connect(
+            lambda _i: self._set("cover_outline", self.cover_outline.currentData()))
+        cv.addWidget(QLabel("Motion"), 4, 0)
+        cv.addWidget(self.cover_motion, 4, 1, 1, 2)
+        cv.addWidget(QLabel("Outline"), 5, 0)
+        cv.addWidget(self.cover_outline, 5, 1, 1, 2)
+        cv.addWidget(QLabel("Size"), 6, 0)
+        cv.addWidget(self._slider("cover_size", 0.2, 0.8), 6, 1, 1, 2)
+        v.addWidget(gcv)
+
+        gsp = QGroupBox("Spectrum bars")
+        sp = QGridLayout(gsp)
+        sp.addWidget(self._check("spectrum", "On the edges of the frame"), 0, 0, 1, 2)
+        note = QLabel("Style and colours here also set the bars around the cover (Cover art → Outline).")
+        note.setWordWrap(True)
+        sp.addWidget(note, 9, 0, 1, 2)
+        self.spec_combos = {}
+        for row, (key, label, items) in enumerate((("spectrum_layout", "Layout", spectrum_lib.LAYOUTS),
+                                                  ("spectrum_style", "Style", spectrum_lib.STYLES),
+                                                  ("spectrum_colors", "Colours", spectrum_lib.COLOURS)), start=1):
+            cb = QComboBox()
+            for k, text in items:
+                cb.addItem(text, k)
+            cb.currentIndexChanged.connect(lambda _i, cb=cb, key=key: self._set(key, cb.currentData()))
+            self.spec_combos[key] = cb
+            sp.addWidget(QLabel(label), row, 0)
+            sp.addWidget(cb, row, 1)
+        self.spec_bars = QSpinBox()
+        self.spec_bars.setRange(12, 128)
+        self.spec_bars.setSingleStep(4)
+        self.spec_bars.valueChanged.connect(lambda v: self._set("spectrum_bars", int(v)))
+        sp.addWidget(QLabel("Bars"), 4, 0)
+        sp.addWidget(self.spec_bars, 4, 1)
+        for row, (key, label, lo, hi) in enumerate((("spectrum_height", "Reach", 0.06, 0.4),
+                                                   ("spectrum_opacity", "Opacity", 0.2, 1.0),
+                                                   ("spectrum_react", "Beat pulse", 0.0, 2.0)), start=5):
+            sp.addWidget(QLabel(label), row, 0)
+            sp.addWidget(self._slider(key, lo, hi), row, 1)
+        sp.addWidget(self._check("spectrum_glow", "Glow"), 8, 0, 1, 2)
+        self.spec_custom = QWidget()
+        cl = QHBoxLayout(self.spec_custom)
+        cl.setContentsMargins(0, 0, 0, 0)
+        self.spec_c_btns = {}
+        for key, label in (("spectrum_c1", "Lows"), ("spectrum_c2", "Highs")):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _c=False, key=key: self._pick_spec_colour(key))
+            self.spec_c_btns[key] = b
+            cl.addWidget(b)
+        sp.addWidget(self.spec_custom, 10, 0, 1, 2)
+        self.spec_combos["spectrum_colors"].currentIndexChanged.connect(lambda _i: self._spec_custom_ui())
+        v.addWidget(gsp)
+
+        gs = QGroupBox("Scribbles")
+        sc = QGridLayout(gs)
+        sc.addWidget(self._check("scribbles", "Scribble layers behind everything (crazy nonsense)"), 0, 0, 1, 2)
+        self.scribble_style = QComboBox()
+        for k, label in scribble_lib.STYLES:
+            self.scribble_style.addItem(label, k)
+        self.scribble_style.currentIndexChanged.connect(
+            lambda _i: self._set("scribble_style", self.scribble_style.currentData()))
+        self.scribble_layers = QComboBox()
+        for n, label in ((1, "1 layer"), (2, "2 layers"), (3, "3 layers (most depth)")):
+            self.scribble_layers.addItem(label, n)
+        self.scribble_layers.setCurrentIndex(2)
+        self.scribble_layers.currentIndexChanged.connect(
+            lambda _i: self._set("scribble_layers", self.scribble_layers.currentData()))
+        sc.addWidget(QLabel("Style"), 1, 0)
+        sc.addWidget(self.scribble_style, 1, 1)
+        sc.addWidget(QLabel("Layers"), 2, 0)
+        sc.addWidget(self.scribble_layers, 2, 1)
+        sc.addWidget(QLabel("Strength"), 3, 0)
+        sc.addWidget(self._slider("scribble_opacity", 0.0, 3.0), 3, 1)
+        sc.addWidget(QLabel("Drift"), 4, 0)
+        sc.addWidget(self._slider("scribble_speed", 0.0, 4.0), 4, 1)
+        sc.addWidget(QLabel("Flash with the music"), 5, 0)
+        sc.addWidget(self._slider("scribble_react", 0.0, 2.0), 5, 1)
+        hint = QLabel("Layers at different depths: the far one faint and slow, the near one stronger. They wobble "
+                      "like hand-drawn animation and flash with the bass, the mids and the beat.")
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
+        sc.addWidget(hint, 6, 0, 1, 2)
+        v.addWidget(gs)
 
         g2 = QGroupBox("Colours and text")
         f = QGridLayout(g2)
@@ -900,6 +1055,10 @@ class MainWindow(QMainWindow):
         self.scene_btns[key].setChecked(True)
         self._show_scene_page(key)
         self._perf_tab_state()
+        self._frame_notes()
+        note = core.frame_note(key, self.settings.frame)
+        if note and note[0] == "warn":
+            self.statusBar().showMessage("⚠ " + note[1], 12000)
         if self.settings.palette not in SCENES[key][1]:
             self.settings.palette = SCENES[key][1][0]
         self._fill_palettes()
@@ -911,7 +1070,14 @@ class MainWindow(QMainWindow):
         g = QGroupBox("Video")
         f = QFormLayout(g)
         self.size_combo = QComboBox()
-        self.size_combo.addItems(["1080 × 1080 (Instagram / TikTok feed)", "720 × 720", "1440 × 1440", "2160 × 2160"])
+        for label, wh, frame in SIZES:
+            self.size_combo.addItem(label, (wh, frame))
+        self.size_combo.insertSeparator(4)
+        self.size_combo.insertSeparator(8)
+        self.frame_note = QLabel("")
+        self.frame_note.setWordWrap(True)
+        self.frame_note.setVisible(False)
+        self.size_combo.currentIndexChanged.connect(self._size_changed)
         self.fps_combo = QComboBox()
         self.fps_combo.addItems(["30 fps", "60 fps"])
         self.q_combo = QComboBox()
@@ -924,6 +1090,7 @@ class MainWindow(QMainWindow):
         self.codec_note.setObjectName("muted")
         self.codec_note.setWordWrap(True)
         f.addRow("Size", self.size_combo)
+        f.addRow("", self.frame_note)
         f.addRow("Frame rate", self.fps_combo)
         f.addRow("Encoder", self.codec_combo)
         f.addRow("", self.codec_note)
@@ -1084,7 +1251,9 @@ class MainWindow(QMainWindow):
         info = QLabel(f"<h2>LyricViz {version_string()}</h2>"
                       + (f"<small>{version_string(long=True)}</small><br>" if "commit" in version_string(True) else "") +
                       "Turns a song and its lyrics into a square, audio-reactive lyric video.<br>"
-                      "Released under the MIT licence. Bundled components keep their own licences (below).")
+                      "Released under the MIT licence. Bundled components keep their own licences (below). "
+                      "The Uncle Skullface character art is © NiteMayr: free to use in videos made with LyricViz, "
+                      "CC BY-SA 4.0 for anything else.")
         info.setWordWrap(True)
         top.addWidget(info, 1)
         v.addLayout(top)
@@ -1168,11 +1337,99 @@ class MainWindow(QMainWindow):
             self._sync_widgets_from_state()
             self.lyrics_edit.setPlainText("")
         self._apply_tags(overwrite=False, use_lyrics=is_new)
+        self._song_cover(is_new)
         for p in getattr(self, "_pending_files", []):
             self.load_text_file(p)
         self._pending_files = []
         self._save_last()
         self._dirty = True
+
+    # ── cover art ──
+    def _song_cover(self, is_new: bool):
+        """After a song loads: keep a cover from its tags up to date, or offer it."""
+        mp3 = (getattr(self, "file_tags", {}) or {}).get("cover", "")
+        st = self.settings
+        if st.cover_from_mp3:                     # the project uses the song's cover: point at this song's copy
+            st.cover_file = mp3
+            if not mp3:
+                st.cover = False
+        elif is_new and mp3 and not st.cover_file:
+            st.cover_file, st.cover_from_mp3 = mp3, True     # ready to use, but off until they turn it on
+        self._cover_ui()
+        if mp3 and not st.cover:
+            self.statusBar().showMessage("ℹ This song has cover art: show it from Look → Cover art.", 10000)
+
+    def _cover_ui(self):
+        st = self.settings
+        mp3 = (getattr(self, "file_tags", {}) or {}).get("cover", "")
+        f = st.cover_file if st.cover_file and Path(st.cover_file).is_file() else ""
+        if f:
+            img = QImage(f)
+            self.cover_thumb.setPixmap(QPixmap.fromImage(img.scaled(94, 94, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
+        else:
+            self.cover_thumb.clear()
+            self.cover_thumb.setText("No cover")
+        self.cover_mp3_btn.setEnabled(bool(mp3) and not (st.cover_from_mp3 and f == mp3))
+        self.cover_rm_btn.setEnabled(bool(f))
+        self.cover_chk.setEnabled(bool(f))
+        if not f:
+            set_status(self.cover_lbl, "info", "This song has no cover art in its tags. Choose an image instead."
+                       if self.audio_path and not mp3 else "Load a song, or choose an image.")
+        elif st.cover_from_mp3:
+            set_status(self.cover_lbl, "ok", "Using the cover from the song's tags."
+                       + ("" if st.cover else " Tick Show the cover to put it in the video."))
+        else:
+            set_status(self.cover_lbl, "ok", f"Using {Path(f).name}."
+                       + ("" if st.cover else " Tick Show the cover to put it in the video."))
+
+    def _pick_spec_colour(self, key):
+        from PySide6.QtWidgets import QColorDialog
+        c = QColorDialog.getColor(QColor(getattr(self.settings, key)), self, "Spectrum colour")
+        if c.isValid():
+            self._set(key, c.name())
+            self._spec_custom_ui()
+
+    def _spec_custom_ui(self):
+        st = self.settings
+        self.spec_custom.setVisible(st.spectrum_colors == "custom")
+        for key, b in self.spec_c_btns.items():
+            c = QColor(getattr(st, key))
+            fg = "#000000" if c.lightnessF() > 0.55 else "#ffffff"
+            b.setStyleSheet(f"background: {c.name()}; color: {fg};")
+
+    def use_mp3_cover(self):
+        mp3 = (getattr(self, "file_tags", {}) or {}).get("cover", "")
+        if not mp3:
+            return
+        self.settings.cover_file, self.settings.cover_from_mp3 = mp3, True
+        self._set_cover_on()
+
+    def pick_cover(self):
+        p, _ = QFileDialog.getOpenFileName(self, "Choose cover art", str(Path(self.audio_path or Path.home()).parent),
+                                           "Images (*.png *.jpg *.jpeg *.webp *.bmp)")
+        if not p:
+            return
+        if QImage(p).isNull():
+            QMessageBox.warning(self, "LyricViz", "That image couldn't be opened.")
+            return
+        self.settings.cover_file, self.settings.cover_from_mp3 = p, False
+        self._set_cover_on()
+
+    def _set_cover_on(self):
+        self.settings.cover = True
+        self.cover_chk.blockSignals(True)
+        self.cover_chk.setChecked(True)
+        self.cover_chk.blockSignals(False)
+        self._cover_ui()
+        self._changed()
+
+    def remove_cover(self):
+        self.settings.cover, self.settings.cover_file, self.settings.cover_from_mp3 = False, "", False
+        self.cover_chk.blockSignals(True)
+        self.cover_chk.setChecked(False)
+        self.cover_chk.blockSignals(False)
+        self._cover_ui()
+        self._changed()
 
     DETAIL_FIELDS = [("featuring", "Featuring"), ("album", "Album"), ("year", "Year"), ("genre", "Genre"),
                      ("writers", "Written by"), ("producers", "Produced by"), ("label", "Label")]
@@ -2039,6 +2296,8 @@ class MainWindow(QMainWindow):
             icon = QIcon(QPixmap.fromImage(stickers.image(s["stickers"][0]["id"]))) if s["stickers"] else QIcon()
             it = QListWidgetItem(icon, label)
             it.setData(Qt.UserRole, s["id"])
+            if s.get("note"):
+                it.setToolTip(s["note"])
             self.set_list.addItem(it)
         self.set_list.blockSignals(False)
         self.set_list.setCurrentRow(0)
@@ -2086,7 +2345,7 @@ class MainWindow(QMainWindow):
 
     def _free_spot(self, t):
         """The scatter spot furthest from any sticker already on screen at t."""
-        busy = [stickers.transform(s_, t, 0, 0, self.analysis) for s_ in self.settings.stickers]
+        busy = [stickers.transform(s_, t, 0, 0, self.analysis, self._aspect(), self._fh()) for s_ in self.settings.stickers]
         busy = [(b[0], b[1]) for b in busy if b]
         spots = stickers.SCATTER[:6] + [(0.5, 0.72)]
         if not busy:
@@ -2161,10 +2420,11 @@ class MainWindow(QMainWindow):
         """Direction and an explanation only where they apply: crossing motions and animated characters."""
         m = st.get("motion")
         crossing = m in stickers.CROSSING
-        self.st_dir_lbl.setVisible(crossing or m == "dance")
-        self.st_dir.setVisible(crossing or m == "dance")
-        self.st_dir.setToolTip("Dance in place: which way it faces first" if m == "dance" else "")
-        self.st_beat_lbl.setText("Hop and bop height" if m in ("hop", "dance") else
+        self.st_dir_lbl.setVisible(crossing or m in ("dance", "act"))
+        self.st_dir.setVisible(crossing or m in ("dance", "act"))
+        self.st_dir.setToolTip({"dance": "Dance in place: which way it faces first",
+                                "act": "Act it out: which way it faces"}.get(m, ""))
+        self.st_beat_lbl.setText("Hop and bop height" if m in ("hop", "dance", "act") else
                                  "Steps lock to the beat" if m in ("walk", "run") else "Bounce on beat")
         notes = {"walk": "Walks across the screen once while it's on screen: a longer time on screen walks slower. "
                          "Its steps lock to the song's beat (slider at 0 turns that off).",
@@ -2173,11 +2433,16 @@ class MainWindow(QMainWindow):
                  "hop": "Hops across the screen once, one hop per beat, landing on the beat. The song's biggest beats "
                         "get the biggest hops.",
                  "dance": "Stays where you put it, turns to face the other way every beat and bops; on the song's "
-                          "biggest beats, characters with a jump pose jump."}
+                          "biggest beats, characters with a jump pose jump.",
+                 "act": "Stays where you put it and plays its animation on the beat, facing the way Direction says. "
+                        "One-off moves (like falling over) play once from the sticker's start and then hold."}
         txt = notes.get(m, "")
         if not txt and stickers.is_animated(st["id"]):
             txt = "ℹ An animated character: pick Walk across, Run across, Hop across to the beat or Dance in place " \
                   "to bring it to life."
+        hit = stickers.library()["by_id"].get(st["id"])
+        if hit and hit[1].get("note"):                       # e.g. Uncle Skullface's terms of use
+            txt = (txt + "\n\n" if txt else "") + "ℹ " + hit[1]["note"]
         self.st_anim_note.setText(txt)
         self.st_anim_note.setVisible(bool(txt))
 
@@ -2524,25 +2789,27 @@ class MainWindow(QMainWindow):
         meta = perf_lib.library()["by_id"].get(pf["id"])
         if not meta:
             return
-        S = img.width()
-        feet_y, _ = perf_lib.stage_place(self.settings.scene, pf["depth"])
+        S = min(img.width(), img.height())
+        feet_y = perf_lib.frame_y(perf_lib.stage_place(self.settings.scene, pf["depth"])[0], self._fh())
         h = perf_lib.figure_height(pf["id"], S, pf["depth"], pf.get("size", 1.0), self.settings.scene)
         wpx = h * meta["w"] / meta["h"]
+        S_w = img.width()
+        S = img.height()
         p = QPainter(img)
         pen = QPen(QColor(255, 255, 255, 230), max(2.0, S / 360))
         pen.setStyle(Qt.DashLine)
         p.setPen(pen)
-        p.drawRect(QRectF(pf["x"] * S - wpx / 2 - 4, feet_y * S - h - 4, wpx + 8, h + 8))
+        p.drawRect(QRectF(pf["x"] * S_w - wpx / 2 - 4, feet_y * S - h - 4, wpx + 8, h + 8))
         p.end()
 
     # preview interaction
     def _preview_press(self, x, y):
         if self.tabs.currentWidget() is self._perf_tab and self.settings.scene in perf_lib.SCENES:
-            i = perf_lib.hit_test(1, x, y, self.settings)
+            i = perf_lib.hit_test(1, x, y, self.settings, self._aspect(), self._fh())
             if i >= 0:
                 self.perf_table.selectRow(i)
                 pf = self.settings.performers[i]
-                feet_y, _ = perf_lib.stage_place(self.settings.scene, pf["depth"])
+                feet_y = perf_lib.frame_y(perf_lib.stage_place(self.settings.scene, pf["depth"])[0], self._fh())
                 self._drag = ("perf", i, x - pf["x"], y - feet_y)
             else:
                 self._drag = None
@@ -2550,8 +2817,9 @@ class MainWindow(QMainWindow):
         sts = self.settings.stickers
         hits = []
         for i, st in enumerate(sts):
-            tr = stickers.transform(st, self.t, 0.0, 0.0, self.analysis)
-            if tr and abs(tr[0] - x) < st.get("size", 0.2) * 0.5 and abs(tr[1] - y) < st.get("size", 0.2) * 0.5:
+            tr = stickers.transform(st, self.t, 0.0, 0.0, self.analysis, self._aspect(), self._fh())
+            if tr and abs(tr[0] - x) < st.get("size", 0.2) * 0.5 / self._aspect() and \
+                    abs(tr[1] - y) < st.get("size", 0.2) * 0.5 / self._fh():
                 hits.append(i)
         if hits:
             i = hits[-1]  # topmost
@@ -2568,7 +2836,7 @@ class MainWindow(QMainWindow):
             if d[1] < len(self.settings.performers):
                 pf = self.settings.performers[d[1]]
                 pf["x"] = round(min(max(x - d[2], -0.05), 1.05), 3)
-                pf["depth"] = round(perf_lib.depth_from_y(self.settings.scene, y - d[3]), 3)
+                pf["depth"] = round(perf_lib.depth_from_y(self.settings.scene, y - d[3], self._fh()), 3)
                 self._perf_editor_from(pf)
                 self._dirty = True
             return
@@ -2632,6 +2900,20 @@ class MainWindow(QMainWindow):
         (self.mode_tr if st.mode == "terrain" else self.mode_wf).setChecked(True)
         self.scene_btns[st.scene].setChecked(True)
         self._show_scene_page(st.scene)
+        cur = self.size_combo.currentData()
+        if not cur or list(cur[0]) != list(st.export_size) or cur[1] != st.frame:   # reopen at the saved size
+            exact = [k for k in range(self.size_combo.count()) if self.size_combo.itemData(k)
+                     and list(self.size_combo.itemData(k)[0]) == list(st.export_size)]
+            for k in exact + list(range(self.size_combo.count())):
+                d = self.size_combo.itemData(k)
+                if d and d[1] == st.frame:
+                    self.size_combo.blockSignals(True)
+                    self.size_combo.setCurrentIndex(k)
+                    self.size_combo.blockSignals(False)
+                    break
+        self._frame_notes()
+        if hasattr(self, "cover_thumb"):
+            self._cover_ui()
         if hasattr(self, "_perf_tab"):
             self._perf_tab_state()
             self._perf_refresh()
@@ -2645,8 +2927,13 @@ class MainWindow(QMainWindow):
         self.credits_edit.setPlainText(st.credits_text)
         self.credits_secs.setValue(st.credits_secs)
         for combo, key in ((self.crowd_style, "crowd_style"), (self.crowd_rows, "crowd_rows"),
-                           (self.crowd_col, "crowd_color")):
+                           (self.crowd_col, "crowd_color"), (self.scribble_style, "scribble_style"),
+                           (self.scribble_layers, "scribble_layers"), (self.cover_motion, "cover_motion"),
+                           (self.cover_outline, "cover_outline"),
+                           *((cb, k) for k, cb in self.spec_combos.items())):
             combo.setCurrentIndex(max(combo.findData(getattr(st, key)), 0))
+        self.spec_bars.setValue(int(st.spectrum_bars))
+        self._spec_custom_ui()
         self.bganim_chk.setChecked(st.bg_anim)
         self.pulse_chk.setChecked(st.text_pulse)
         self.under_chk.setChecked(st.underline_word)
@@ -2728,6 +3015,9 @@ class MainWindow(QMainWindow):
                 self.analysis = None
                 return
         cs, ce = self._range()
+        want = core.frame_dims({"square": PREVIEW_SIZE, "wide": 576}.get(self.settings.frame, 405), self.settings.frame)
+        if self.renderer.dims != want:
+            self.renderer.resize(want)
         img, _ = self.renderer.render(self.analysis, self.t, self.settings, self.lines, cs, max(ce - cs, 0.1))
         self._outline_selected(img)
         self._outline_performer(img)
@@ -2738,18 +3028,55 @@ class MainWindow(QMainWindow):
             self.scrub.setValue(int(self.t / max(self._dur(), 1e-3) * 1000))
             self.scrub.blockSignals(False)
 
+    def _frame_notes(self):
+        """Mark sizes that don't suit the current look (⚠ / ℹ in the list) and explain under the list."""
+        if not hasattr(self, "frame_note"):
+            return
+        for k in range(self.size_combo.count()):
+            d = self.size_combo.itemData(k)
+            if not d:
+                continue
+            base = next(lbl for lbl, wh, fr in SIZES if tuple(wh) == tuple(d[0]))
+            note = core.frame_note(self.settings.scene, d[1])
+            mark = {"warn": "⚠ ", "info": "ℹ "}.get(note[0], "") if note else ""
+            self.size_combo.setItemText(k, mark + base)
+            self.size_combo.setItemData(k, note[1] if note else "", Qt.ToolTipRole)
+        data = self.size_combo.currentData()
+        note = core.frame_note(self.settings.scene, data[1]) if data else None
+        if note:
+            set_status(self.frame_note, note[0], note[1])
+        self.frame_note.setVisible(bool(note))
+
+    def _size_changed(self, _i=None):
+        data = self.size_combo.currentData()
+        self._frame_notes()
+        if not data:
+            return
+        self.settings.export_size = list(data[0])
+        if self.settings.frame != data[1]:
+            self.settings.frame = data[1]
+            self._changed()
+
+    def _aspect(self) -> float:
+        """Frame width / its shorter side."""
+        return max(core.frame_aspect(self.settings), 1.0)
+
+    def _fh(self) -> float:
+        """Frame height / its shorter side."""
+        return max(1.0 / core.frame_aspect(self.settings), 1.0)
+
     def _outline_selected(self, img):
         """Dashed box + corner squares round the selected sticker (preview only, never exported)."""
         i = getattr(self, "sticker_sel", -1)
         if not (0 <= i < len(self.settings.stickers)) or self.tabs.currentWidget() is not self._stickers_tab:
             return
         st = self.settings.stickers[i]
-        tr = stickers.transform(st, self.t, 0.0, 0.0, self.analysis)
+        tr = stickers.transform(st, self.t, 0.0, 0.0, self.analysis, self._aspect(), self._fh())
         if not tr:
             return
-        S = img.width()
+        S = min(img.width(), img.height())
         half = st.get("size", 0.2) * S * 0.5
-        cx, cy = tr[0] * S, tr[1] * S
+        cx, cy = tr[0] * img.width(), tr[1] * img.height()
         p = QPainter(img)
         for col, wid in ((QColor(0, 0, 0), 4), (QColor(255, 255, 255), 2)):
             pen = QPen(col, wid, Qt.DashLine if wid == 2 else Qt.SolidLine)
@@ -2885,7 +3212,8 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "LyricViz", "The lyrics aren't timed yet. Use the Sync tab first.")
             return
         self.stop()
-        size = int(self.size_combo.currentText().split()[0])
+        (size, frame) = self.size_combo.currentData()
+        self.settings.frame = frame
         fps = int(self.fps_combo.currentText().split()[0])
         cid = self.codec_combo.currentData()
         enc = getattr(self, "encoders", {}).get(cid, {})
@@ -3074,6 +3402,36 @@ def selftest(out_path: str | None = None) -> int:
         img, _ = r.render(a, 19.0, st, lines)
         print(f"scene {scene}: {img.width()}x{img.height()}"
               + (f", {len(st.performers)} performers" if st.performers else ""), flush=True)
+    from . import scribbles as scribble_lib, speakers3d
+    if len(scribble_lib.tiles()) < 8 or not speakers3d.MODEL.exists():
+        raise RuntimeError(f"missing art: {len(scribble_lib.tiles())} scribble tiles, 3D model {speakers3d.MODEL.exists()}")
+    st = Settings(scene="stacks3d", title="Self-test", scribbles=True,
+                  stickers=[stickers.new_sticker("anim-skullface-falling", 18.0)])
+    img, _ = r.render(a, 19.0, st, lines)
+    print("3D stacks, scribbles and Uncle Skullface: ok", flush=True)
+    from . import tags as tags_lib
+    cv = Path(tempfile.mkdtemp(prefix="lyricviz_cover_")) / "cover.png"
+    if not tags_lib.extract_cover(demo / "demo_song.mp3", cv):
+        raise RuntimeError("couldn't read the demo song's cover art")
+    for lay in ("corners", "wings", "sides", "frame"):
+        st = Settings(scene="synthwave", title="Self-test", cover=True, cover_file=str(cv), spectrum=True,
+                      spectrum_layout=lay, spectrum_style="blocks" if lay == "frame" else "bars")
+        img, _ = r.render(a, 19.0, st, lines)
+    print("cover art and spectrum bars: ok", flush=True)
+    W, H = core.frame_dims(360, "wide")          # widescreen frame
+    r.resize((W, H))
+    st = Settings(scene="stage", frame="wide", title="Self-test", performers=perf_lib.lineup("Rock"))
+    img, _ = r.render(a, 19.0, st, lines)
+    if (img.width(), img.height()) != (W, H):
+        raise RuntimeError(f"widescreen frame is {img.width()}x{img.height()}")
+    print(f"widescreen: {W}x{H}", flush=True)
+    W, H = core.frame_dims(270, "tall")          # vertical frame
+    r.resize((W, H))
+    st = Settings(scene="storm", frame="tall", title="Self-test", crowd=True)
+    img, _ = r.render(a, 19.0, st, lines)
+    if (img.width(), img.height()) != (W, H):
+        raise RuntimeError(f"vertical frame is {img.width()}x{img.height()}")
+    print(f"vertical: {W}x{H}", flush=True)
     r.release()
     py = whisper_env.chosen_python(data_dir())
     if py:

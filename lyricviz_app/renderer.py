@@ -19,7 +19,11 @@ from . import crowd as crowd_lib
 from . import performers as performers_lib
 from . import worlds
 from . import speakers as speakers_lib
+from . import speakers3d as stacks3d_lib
 from . import storm as storm_lib
+from . import scribbles as scribble_lib
+from . import cover as cover_lib
+from . import spectrum as spectrum_lib
 from . import stickers as sticker_lib
 from .core import Analysis, PALETTES, Settings, artist_line, fx_active, mode_at
 
@@ -555,6 +559,7 @@ class GLScene:
         fs_buf = ctx.buffer(tri.tobytes())
         self.fs_buf = fs_buf
         self.speakers = None
+        self.stacks3d = None
         self.fs = {p: ctx.vertex_array(p, [(fs_buf, "2f", "in_pos")])
                    for p in (self.sky_prog, self.bright_prog, self.down_prog, self.up_prog, self.comp_prog)}
         # starfield
@@ -608,31 +613,45 @@ class GLScene:
         self.hist.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.cube_buf = cube_buf
         self.worlds = {}
-        self.size = 0
+        self.w = self.h = 0
         self.resize(size)
 
-    def resize(self, size: int):
-        if size == self.size:
+    @property
+    def size(self) -> int:          # the frame's shorter side: the unit everything scales by
+        return min(self.w, self.h)
+
+    def resize(self, size):
+        """size: an int for a square frame, or (width, height)."""
+        w, h = (size, size) if isinstance(size, int) else (int(size[0]), int(size[1]))
+        if (w, h) == (self.w, self.h):
             return
-        self.size = size
+        if self.w:
+            for obj in [self.ms_fbo, self.hdr_tex, self.hdr_fbo, self.black, self.out_fbo, self.post_tex] + \
+                       [x for lv in self.levels for x in lv]:
+                try:
+                    obj.release()
+                except Exception:  # noqa: BLE001
+                    pass
+        self.w, self.h = w, h
         ctx = self.ctx
         samples = min(4, ctx.max_samples)
-        self.ms_fbo = ctx.framebuffer(ctx.renderbuffer((size, size), 4, samples=samples, dtype="f2"),
-                                      ctx.depth_renderbuffer((size, size), samples=samples))
-        self.hdr_tex = ctx.texture((size, size), 4, dtype="f2")
+        self.ms_fbo = ctx.framebuffer(ctx.renderbuffer((w, h), 4, samples=samples, dtype="f2"),
+                                      ctx.depth_renderbuffer((w, h), samples=samples))
+        self.hdr_tex = ctx.texture((w, h), 4, dtype="f2")
         self.hdr_fbo = ctx.framebuffer(self.hdr_tex)
         self.levels = []
-        s = size // 2
+        sw, sh = w // 2, h // 2
         for _ in range(5):
-            t = ctx.texture((max(s, 2), max(s, 2)), 4, dtype="f2")
+            t = ctx.texture((max(sw, 2), max(sh, 2)), 4, dtype="f2")
             t.repeat_x = t.repeat_y = False
-            u = ctx.texture((max(s, 2), max(s, 2)), 4, dtype="f2")
+            u = ctx.texture((max(sw, 2), max(sh, 2)), 4, dtype="f2")
             u.repeat_x = u.repeat_y = False
             self.levels.append((t, ctx.framebuffer(t), u, ctx.framebuffer(u)))
-            s //= 2
+            sw //= 2
+            sh //= 2
         self.black = ctx.texture((2, 2), 4, dtype="f2")
-        self.out_fbo = ctx.framebuffer(ctx.renderbuffer((size, size), 4))
-        self.post_tex = ctx.texture((size, size), 3)
+        self.out_fbo = ctx.framebuffer(ctx.renderbuffer((w, h), 4))
+        self.post_tex = ctx.texture((w, h), 3)
         self.post_tex.filter = (moderngl.LINEAR_MIPMAP_LINEAR, moderngl.LINEAR)
         self.post_tex.repeat_x = self.post_tex.repeat_y = False
 
@@ -688,7 +707,7 @@ class GLScene:
 
     def render(self, a: Analysis, f: int, t: float, settings: Settings, mix: float) -> bytearray:
         ctx = self.ctx
-        scene = settings.scene if settings.scene in ("synthwave", "starfield", "graveyard", "speakers", "stage", "storm", *worlds.WORLDS) else "synthwave"
+        scene = settings.scene if settings.scene in ("synthwave", "starfield", "graveyard", "speakers", "stacks3d", "stage", "storm", *worlds.WORLDS) else "synthwave"
         pal = PALETTES.get(settings.palette, PALETTES["Neon"])
         bass, lowmid, mid, high, level, beat = (float(x) for x in a.env[f])
         px = self.size / 1080.0
@@ -700,7 +719,10 @@ class GLScene:
         self.hist.write(rows.astype(np.float16).tobytes())
 
         eye, target, roll, fov = self._camera(scene, t, bass, beat, settings, mix)
-        proj = perspective(fov, 1.0, 0.1, 220.0)
+        aspect = self.w / self.h
+        if aspect < 1:   # vertical: keep the square's width of view, see further up and down (within reason)
+            fov = min(math.degrees(2 * math.atan(math.tan(math.radians(fov) / 2) / aspect)), 92.0)
+        proj = perspective(fov, aspect, 0.1, 220.0)
         vp = proj @ look_at(eye, target, (0, 1, 0), roll)
         vp_gl = vp.T
         col = {k: srgb_lin(v) for k, v in pal.items()}
@@ -713,11 +735,12 @@ class GLScene:
         self.ms_fbo.clear(0, 0, 0, 1, depth=1.0)
         ctx.disable(moderngl.DEPTH_TEST | moderngl.CULL_FACE | moderngl.BLEND)
 
-        if scene in ("speakers", "stage"):
+        if scene in ("speakers", "stacks3d", "stage"):
             sp = self.speakers
             if sp is None:
                 sp = self.speakers = speakers_lib.SpeakerScene(ctx, FS_VS, self.fs_buf)
             light = sum(col["sky_top"]) / 3 > 0.3          # Ink Poster: dark lines on paper, no beams
+            use3d = (scene == "stacks3d" or (scene == "stage" and settings.stacks_3d)) and stacks3d_lib.MODEL.exists()
             sp.render(self._set, dict(
                 u_band=(bass, lowmid, mid, high), u_react=react, u_beat=beat, u_level=level, u_time=t if settings.bg_anim else 0.0,
                 u_bg=settings.bg_react, u_kick=settings.cam_kick,
@@ -725,7 +748,21 @@ class GLScene:
                 u_lights=1.0 if settings.headstones and not light else 0.0, u_rings=1.0 if settings.wisps else 0.0,
                 u_stage=1.0 if scene == "stage" else 0.0,
                 c_top=col["sky_top"], c_horizon=col["sky_horizon"], c_body=col["low"], c_line=col["line"],
-                c_beam=col["sun"], c_ring=col["highlight"], c_glow=col["mid"]), self.size)
+                c_beam=col["sun"], c_ring=col["highlight"], c_glow=col["mid"],
+                u_fa=self.w / self.size, u_fh=self.h / self.size, u_draw2d=0.0 if use3d else 1.0), self.size)
+            if use3d:
+                if self.stacks3d is None:
+                    self.stacks3d = stacks3d_lib.StackModel(ctx)
+                zoom = min(max(settings.height_scale, 0.7), 1.25)
+                groups, proj, view = stacks3d_lib.layout(scene == "stage", zoom, self.w, self.h, beat,
+                                                         settings.cam_kick, t if settings.bg_anim else 0.0,
+                                                         settings.camera_motion)
+                k = 0.42 + 0.18 * level * settings.bg_react
+                self.stacks3d.render(proj @ view, groups, (bass, lowmid, mid, high), t, react, settings.cam_kick,
+                                     beat * settings.bg_react, level * settings.bg_react,
+                                     {"key": (k, k, k * 1.05), "fill": tuple(0.16 + 0.4 * c for c in col["low"]),
+                                      "rim": col["highlight"]}, (col["line"], col["highlight"]))
+                ctx.disable(moderngl.DEPTH_TEST)
             ctx.copy_framebuffer(self.hdr_fbo, self.ms_fbo)
             return self._post(settings)
 
@@ -840,7 +877,7 @@ class GLScene:
             ctx.blend_func = moderngl.ONE, moderngl.ONE
             self._set(self.rain_prog, u_time=t if settings.bg_anim else 0.0,
                       u_rain=min(0.3 + 0.55 * level * settings.bg_react + 0.15 * bass, 0.95),
-                      u_flash=bolt["flash"], u_speed=max(settings.speed, 0.2), c_rain=col["line"])
+                      u_flash=bolt["flash"], u_speed=max(settings.speed, 0.2), c_rain=col["line"], u_fa=self.w / self.h)
             self._fs(self.rain_prog)
             ctx.disable(moderngl.BLEND)
 
@@ -886,7 +923,7 @@ class GLScene:
         self.out_fbo.use()
         self.post_tex.use(0)
         st = settings
-        self._set(self.post_prog, u_img=0, u_res=(float(self.size), float(self.size)), u_time=t, u_beat=beat,
+        self._set(self.post_prog, u_img=0, u_res=(float(self.w), float(self.h)), u_time=t, u_beat=beat,
                   u_grain=st.fx_grain, u_vignette=st.fx_vignette, u_glow=st.fx_glow, u_aberr=st.fx_aberration,
                   u_vhs=st.fx_vhs, u_flash=st.fx_flash, u_grade=GRADE_ID.get(st.fx_grade, 0),
                   u_grade_amt=st.fx_grade_amt)
@@ -982,9 +1019,13 @@ def _lerp_color(a: QColor, b: QColor, k: float) -> QColor:
 
 
 class Overlay:
-    def __init__(self, size: int, settings: Settings):
-        self.size = size
-        self.s = size / 1080.0
+    def __init__(self, size, settings: Settings):
+        """size: an int (square) or (width, height). Sizes scale with the shorter side (U); x positions use the
+        full width and y positions the full height."""
+        self.W, self.H = (size, size) if isinstance(size, int) else (int(size[0]), int(size[1]))
+        self.U = min(self.W, self.H)
+        self.size = self.U
+        self.s = self.U / 1080.0
         self.settings = settings
         self.font_key = settings.font_path
 
@@ -1016,7 +1057,7 @@ class Overlay:
     def _draw_rows(self, p: QPainter, rows, line_h, space, ascent, font, top, alpha, outline_px):
         """Blit cached word images. Each word is outlined/shadowed/filled once per colour and reused every frame,
         so ornate fonts cost the same per frame as plain ones; colour changes crossfade two cached copies."""
-        cx = self.size / 2
+        cx = self.W / 2
         y = top
         px = font.pixelSize()
         for row, rw in rows:
@@ -1047,7 +1088,8 @@ class Overlay:
 
     def draw(self, img: QImage, t: float, beat: float, lines: list, clip_start: float, clip_len: float,
              bass: float = 0.0, analysis=None):
-        st, s, S = self.settings, self.s, self.size
+        st, s, S = self.settings, self.s, self.H       # S: frame height
+        W, U = self.W, self.U
         pal = PALETTES.get(st.palette, PALETTES["Neon"])
         text_col, hi_col = QColor(pal["text"]), QColor(pal["highlight"])
         self._under_col = QColor(pal["text"])
@@ -1056,12 +1098,18 @@ class Overlay:
         p = QPainter(img)
         p.setRenderHint(QPainter.Antialiasing)
         p.setRenderHint(QPainter.TextAntialiasing)
+        if st.scribbles:
+            scribble_lib.draw(p, W, S, t, st, pal, analysis)                             # behind everything
+        if st.spectrum:
+            spectrum_lib.draw(p, W, S, t, st, pal, analysis, beat)                     # edge bars, behind the people
         if st.performers and st.scene in performers_lib.SCENES:
-            performers_lib.draw(p, S, t, st, pal, analysis)         # on the stage
+            performers_lib.draw(p, U, t, st, pal, analysis, width=W, height=S)         # on the stage
         if st.crowd:
-            crowd_lib.draw(p, S, t, beat, bass, st, pal, analysis)   # in front of the stage
+            crowd_lib.draw(p, U, t, beat, bass, st, pal, analysis, width=W, height=S)   # in front of the stage
+        if st.cover:
+            cover_lib.draw(p, W, S, t, st, pal, analysis, beat, bass)                  # the cover art, mid-frame
         if st.stickers:
-            sticker_lib.draw(p, S, t, beat, bass, st.stickers, analysis=analysis)   # under the lyrics
+            sticker_lib.draw(p, U, t, beat, bass, st.stickers, analysis=analysis, width=W, height=S)   # under the lyrics
         tl = t - st.lyric_offset  # lyric clock
 
         cur = -1
@@ -1097,6 +1145,8 @@ class Overlay:
         cur_a *= 1 - ck
         next_a *= 1 - ck
         ta *= 1 - ck
+        if cover_lib.hides_lyrics(st):        # the cover instead of the lyrics (the title card still shows)
+            cur_a = next_a = 0.0
 
         band_a = max(cur_a, ta, next_a * 1.5)
         if band_a > 0:
@@ -1104,10 +1154,10 @@ class Overlay:
             g.setColorAt(0, QColor(0, 0, 0, 0))
             g.setColorAt(0.5, QColor(0, 0, 0, int(82 * band_a)))
             g.setColorAt(1, QColor(0, 0, 0, 0))
-            p.fillRect(QRectF(0, S * 0.10, S, S * 0.42), g)
+            p.fillRect(QRectF(0, S * 0.10, W, S * 0.42), g)
 
-        max_w = S * 0.86
-        top = S * 0.17 + (1 - cur_a) * 26 * s
+        max_w = min(W, U * 1.45) * 0.86      # widescreen: longer lines before wrapping, but not edge to edge
+        top = max(S * 0.17, spectrum_lib.top_reach(st, U) + 8 * s) + (1 - cur_a) * 26 * s   # below any top bars
         ts_ = st.text_scale
         if cur >= 0 and cur_a > 0:
             words = []
@@ -1129,9 +1179,9 @@ class Overlay:
             pulse = 1 + (beat * 0.012 if st.text_pulse else 0.0)
             block_h = lh * len(rows)
             p.save()
-            p.translate(S / 2, top + block_h / 2)
+            p.translate(W / 2, top + block_h / 2)
             p.scale(pulse, pulse)
-            p.translate(-S / 2, -(top + block_h / 2))
+            p.translate(-W / 2, -(top + block_h / 2))
             p.setRenderHint(QPainter.SmoothPixmapTransform, pulse != 1)
             top += self._draw_rows(p, rows, lh, sp, asc, font, top, cur_a, px * 0.16) + 18 * s
             p.restore()
@@ -1146,30 +1196,30 @@ class Overlay:
             y = S * 0.20
             if st.title:
                 f = self._font(92 * s * ts_)
-                rows, lh, sp, asc = self._layout([(w, text_col) for w in st.title.split()], f, S * 0.88)
+                rows, lh, sp, asc = self._layout([(w, text_col) for w in st.title.split()], f, min(W, U * 1.45) * 0.88)
                 y += self._draw_rows(p, rows, lh, sp, asc, f, y, ta, 92 * s * 0.14) + 10 * s
             who = artist_line(st)
             if who:
                 f = self._font(46 * s * ts_)
-                rows, lh, sp, asc = self._layout([(w, hi_col) for w in who.split()], f, S * 0.88)
+                rows, lh, sp, asc = self._layout([(w, hi_col) for w in who.split()], f, min(W, U * 1.45) * 0.88)
                 y += self._draw_rows(p, rows, lh, sp, asc, f, y, ta, 46 * s * 0.14) + 8 * s
             extra = " · ".join(x for x in (st.album, st.year) if x)
             if extra:
                 f = self._font(30 * s * ts_)
-                rows, lh, sp, asc = self._layout([(w, text_col) for w in extra.split()], f, S * 0.88)
+                rows, lh, sp, asc = self._layout([(w, text_col) for w in extra.split()], f, min(W, U * 1.45) * 0.88)
                 self._draw_rows(p, rows, lh, sp, asc, f, y, ta * 0.8, 30 * s * 0.14)
 
         if ck > 0:
             p.setOpacity(1.0)
-            p.fillRect(QRectF(0, 0, S, S), QColor(0, 0, 0, int(200 * st.credits_dim * ck)))
-            block, last_h = credits_block(st.credits_text, self.font_key, S, ts_, pal["text"], pal["highlight"])
+            p.fillRect(QRectF(0, 0, W, S), QColor(0, 0, 0, int(200 * st.credits_dim * ck)))
+            block, last_h = credits_block(st.credits_text, self.font_key, U, ts_, pal["text"], pal["highlight"])
             if block is not None:
                 hold = min(1.5, cr_dur * 0.25)
                 u = min(max((t - cr_start) / max(cr_dur - hold, 0.1), 0.0), 1.0)
                 y0 = S * 1.02
                 y1 = S * 0.5 - block.height() + last_h * 0.5
                 p.setOpacity(_smooth(cr_start, cr_start + 0.5, t))
-                p.drawImage(0, int(y0 + (y1 - y0) * u), block)
+                p.drawImage(int((W - block.width()) / 2), int(y0 + (y1 - y0) * u), block)
                 p.setOpacity(1.0)
 
         credit = " — ".join(x for x in (artist_line(st), st.title) if x)
@@ -1178,11 +1228,11 @@ class Overlay:
             p.setFont(f)
             p.setOpacity((1 - ta) * 0.75 * (1 - ck))
             p.setPen(text_col)
-            p.drawText(QRectF(0, S - 70 * s, S, 34 * s), Qt.AlignCenter, credit)
+            p.drawText(QRectF(0, S - 70 * s, W, 34 * s), Qt.AlignCenter, credit)
             p.setOpacity(1)
 
         if st.progress_bar:
-            x0, w, y, h = S * 0.07, S * 0.86, S - 24 * s, max(2.0, 5 * s)
+            x0, w, y, h = W * 0.07, W * 0.86, S - 24 * s, max(2.0, 5 * s)
             bg = QColor(text_col)
             bg.setAlphaF(0.15)
             p.fillRect(QRectF(x0, y, w, h), bg)
@@ -1307,14 +1357,20 @@ def credits_block(text: str, font_key: str, S: int, scale: float, text_col: str,
 
 
 class FrameRenderer:
-    """GL scene + overlay -> RGB888 QImage of one frame."""
+    """GL scene + overlay -> RGB888 QImage of one frame. size: an int (square) or (width, height)."""
 
-    def __init__(self, size: int):
+    def __init__(self, size):
         self.gl = GLScene(size)
-        self.size = size
 
-    def resize(self, size: int):
-        self.size = size
+    @property
+    def size(self) -> int:
+        return self.gl.size
+
+    @property
+    def dims(self) -> tuple[int, int]:
+        return self.gl.w, self.gl.h
+
+    def resize(self, size):
         self.gl.resize(size)
 
     def render(self, a: Analysis, t: float, settings: Settings, lines: list,
@@ -1322,13 +1378,14 @@ class FrameRenderer:
         f = min(max(int(t * a.fps), 0), a.frames - 1)
         mix = mode_at(t, settings)
         buf = self.gl.render(a, f, t, settings, mix)
-        img = QImage(buf, self.size, self.size, self.size * 3, QImage.Format_RGB888)
-        Overlay(self.size, settings).draw(img, t, float(a.env[f, 5]), lines, clip_start,
+        W, H = self.dims
+        img = QImage(buf, W, H, W * 3, QImage.Format_RGB888)
+        Overlay((W, H), settings).draw(img, t, float(a.env[f, 5]), lines, clip_start,
                                           clip_len if clip_len else a.duration - clip_start, bass=float(a.env[f, 0]),
                                           analysis=a)
         if fx_active(settings):
             buf = self.gl.post(buf, settings, t, float(a.env[f, 5]))
-            img = QImage(buf, self.size, self.size, self.size * 3, QImage.Format_RGB888)
+            img = QImage(buf, W, H, W * 3, QImage.Format_RGB888)
         return img, buf
 
     def release(self):

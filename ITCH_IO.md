@@ -30,6 +30,8 @@
 ## 3. Before the first public upload
 - [ ] Put your name (or studio) in `LICENSE` instead of "The LyricViz authors" if you like.
 - [ ] Confirm you have the right to distribute the sticker, crowd, speaker-stack, performer, animated-sticker and logo artwork.
+- [x] Uncle Skullface art excluded from the MIT licence: free in videos made with LyricViz, CC BY-SA 4.0 for any
+      other use, names kept as branding (LICENSE, THIRD_PARTY_NOTICES.md, stickers/anim/skullface/LICENSE.txt).
 - [x] Sneaker stickers edited to drop brand trade dress (round ankle patch, white sole with stripes, side wave stripe, checkerboard slip-on).
 - [ ] FFmpeg is GPL: the download includes its licence and says where its source is. To be thorough, also upload
       the matching FFmpeg source archive (same version as `ffmpeg -version` in the build) as a separate file on the page.
@@ -39,14 +41,19 @@
 **LyricViz turns a song and its lyrics into a square, audio-reactive lyric video, ready for social media.**
 Drop in an MP3, add the lyrics (or let LyricViz read them from the file), pick a scene and press Export.
 
-- Nine scenes: Synthwave, Starfield, Graveyard, Mushrooms, Flowers, Endless Road, Speaker Stacks, Stage and Etherwave Storm, all reacting to the music
+- Ten scenes: Synthwave, Starfield, Graveyard, Mushrooms, Flowers, Endless Road, Speaker Stacks, 3D Speaker Stacks, Stage and Etherwave Storm, all reacting to the music
+- Scribble layers of hand-drawn nonsense behind everything
+- The song's cover art from the MP3, floating and pulsing to the music with spectrum bars off its edges
+- Rainbow spectrum bars on the edges of the frame, mirrored corner to corner or spread like wings
 - Animated stickers: monsters, zombies and nerds that walk, run, hop and dance to the beat
+- Square video for social feeds, widescreen 1080p, 720p and 480p, or vertical 9:16 for TikTok, Reels and Shorts
 - Put a band on stage: 46 performers in 10 bands, each with their own move on the beat
 - Karaoke-style lyrics with word timing, title card, credits roll and 25 bundled fonts
 - 300+ stickers in genre and era sets, a bopping crowd, film/VHS/glow filters
 - Length presets for social platforms, H.264/H.265 export, NVIDIA NVENC when available
 - Colour-blind friendly interface
-- Everything runs on your computer. Free and open source (MIT).
+- Everything runs on your computer. Free and open source (MIT; the Uncle Skullface character art has its own
+  licence: free to use in your LyricViz videos, CC BY-SA 4.0 for anything else).
 
 **System requirements:** 64-bit Windows 10/11, macOS 12+ on Apple Silicon, or 64-bit Linux; a graphics card with
 OpenGL 3.3 (any from the last decade); 1 GB free disk space.

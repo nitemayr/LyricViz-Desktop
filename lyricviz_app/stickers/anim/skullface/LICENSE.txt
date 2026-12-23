@@ -1,0 +1,34 @@
+Uncle Skullface artwork
+=======================
+
+The files in this folder (lyricviz_app/stickers/anim/skullface/) are artwork of Uncle Skullface,
+a branding character of NiteMayr (also known as Uncle Kevin).
+
+Copyright (c) 2026 NiteMayr. This artwork is NOT covered by the MIT licence that covers the rest of LyricViz.
+
+
+1. In videos made with LyricViz
+
+   You may include Uncle Skullface in videos you make with LyricViz, and publish, share and sell those videos,
+   with no attribution required and no licence terms attached to the video. A credit is always welcome.
+
+
+2. Any other use
+
+   Any other use of this artwork (outside a video made with LyricViz) is licensed under the
+   Creative Commons Attribution-ShareAlike 4.0 International licence (CC BY-SA 4.0):
+   https://creativecommons.org/licenses/by-sa/4.0/
+
+   In short, you may copy, share and adapt the artwork for any purpose, as long as you:
+   - give credit: "Uncle Skullface by NiteMayr (Uncle Kevin)", with a link to the licence, and say if you
+     changed it; and
+   - share what you make from it under the same licence (CC BY-SA 4.0).
+
+   The licence text at the link above is what applies; this summary is not a substitute for it.
+
+
+3. Names and branding
+
+   "Uncle Skullface", "Uncle Kevin" and "NiteMayr" are branding of NiteMayr. Neither licence above grants any
+   right to use these names or the character as a trademark or brand, or in a way that suggests NiteMayr made,
+   sponsors or endorses your work (CC BY-SA 4.0 itself excludes trademark rights).

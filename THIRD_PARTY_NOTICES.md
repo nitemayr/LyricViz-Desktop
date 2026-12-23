@@ -14,6 +14,18 @@ MIT licence in `LICENSE`. It ships with, or downloads, the components below, whi
 | NumPy | BSD-3-Clause (plus 0BSD, MIT, Zlib, CC0 parts) | https://numpy.org |
 | Python | PSF License | Packaged builds include the Python runtime. https://docs.python.org/3/license.html |
 
+## Uncle Skullface artwork (`lyricviz_app/stickers/anim/skullface`)
+
+Not covered by LyricViz's MIT licence. © 2026 NiteMayr (Uncle Kevin), a branding character.
+
+- **In videos made with LyricViz:** free to include, publish, share and sell, no attribution required.
+- **Any other use:** [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Credit "Uncle Skullface by
+  NiteMayr (Uncle Kevin)", link the licence, say if you changed it, and share under the same licence.
+- The names "Uncle Skullface", "Uncle Kevin" and "NiteMayr" are branding and aren't licensed for use as a brand
+  or to suggest endorsement.
+
+Full terms: `lyricviz_app/stickers/anim/skullface/LICENSE.txt`.
+
 ## Fonts (`lyricviz_app/fonts`)
 
 Every font folder contains its own licence file. Poppins and most of the others are under the SIL Open Font

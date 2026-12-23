@@ -20,6 +20,33 @@ Running from source shows "(dev)" instead.
 - **Animated stickers:** Monsters, Zombies and Nerds (12 characters with walk, run and jump frames). Walk across,
   run across, hop across one hop per beat, or dance in place (turning every beat, jumping on the big ones).
   Steps lock to the song's beat; add a whole set for a parade.
+- **3D Speaker Stacks** look: a 3D sound system (two stacks and a festoon of bulbs) where every cone pushes out
+  with its own part of the music, subs buzz on heavy bass, the bulbs chase, the neon trims flash and the stacks
+  hop on the beat, with a slow camera drift. The ink-drawn Speaker Stacks stays as its own look; Stage can use
+  either kind of stacks.
+- **Scribbles:** layers of hand-drawn nonsense behind everything, at three depths and strengths, that wobble like
+  hand-drawn animation and flash with the bass, mids and beat. Chalk, palette colours or the original ink.
+- **Cover art:** LyricViz reads the cover from the MP3's tags when a song loads and offers it (Look → Cover art),
+  or you can choose any image. It floats in the middle instead of the lyrics (or below them) and floats, pulses,
+  shakes or wobbles to the music. Outline: rainbow spectrum bars growing out of its edges (top and bottom mirrored
+  corner to corner, the sides like wings), a pulsing glow, a thin frame or none. The demo song now has a cover.
+- **Spectrum bars:** an audio visualiser on the edges of the frame, over any look: top and bottom mirrored corner
+  to corner, wings from the middle, left and right, or all four edges. Bars, thin lines or LED blocks with peak
+  caps; rainbow (default), cycling rainbow, the look's colours, fire, ice, neon, white or a custom gradient. The
+  lyrics move down to clear bars on the top edge.
+- **Uncle Skullface** animated stickers: walking, running, dancing, throwing punches, falling over, talking,
+  cheering, laughing and standing around. New motion for them: Act it out (plays in place on the beat; one-off
+  moves like falling over play once and hold).
+- Uncle Skullface's art has its own licence (not MIT): free to use in videos made with LyricViz, CC BY-SA 4.0
+  for any other use; the names stay NiteMayr's branding. Shown on his sticker set and in the About box.
+- Fixed: the Stage and Etherwave Storm settings pages were swapped on the Look tab.
+- **Widescreen and vertical video:** 1920 × 1080 (1080p), 1280 × 720 (720p) and 854 × 480 (480p), plus vertical
+  9:16 at 1080 × 1920 and 720 × 1280 (TikTok, Reels, Shorts), alongside the square sizes. Every look is drawn for
+  the frame rather than letterboxed: 3D scenes see further to the sides (widescreen) or up and down (vertical), the
+  stage looks stand on the bottom edge with the lighting truss at the top, and walkers, the crowd and rain span
+  the width. Sizes scale with the frame's shorter side. The preview switches shape with the size, and projects
+  remember it. Where a look doesn't suit a size, the size list marks it (⚠ or ℹ) and says why: Speaker Stacks is
+  cramped in vertical video.
 - **Whisper in the packaged app:** Install Whisper (on the Sync tab) downloads a private Python with Whisper,
   PyTorch (GPU build for NVIDIA cards) and Demucs; Use existing Python points it at one you already have.
 - Whisper finds LyricViz's own FFmpeg, so it no longer needs FFmpeg installed separately.

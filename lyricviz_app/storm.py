@@ -50,7 +50,7 @@ void main(){
 """
 
 RAIN_FS = """#version 330
-uniform float u_time, u_rain, u_flash, u_speed;
+uniform float u_time, u_rain, u_flash, u_speed, u_fa;
 uniform vec3 c_rain;
 in vec2 v_uv; out vec4 frag;
 float h1(float n){ return fract(sin(n*91.345)*47453.5453); }
@@ -59,7 +59,7 @@ void main(){
   for (int i = 0; i < 3; i++){
     float fi = float(i);
     float cols = 48.0 + fi*38.0;                   // nearer layers: fewer, longer, faster drops
-    vec2 uv = vec2(v_uv.x + v_uv.y*0.16, v_uv.y);  // slanted by the wind
+    vec2 uv = vec2(v_uv.x*u_fa + v_uv.y*0.16, v_uv.y);  // slanted by the wind; same drop size in any frame
     float c = floor(uv.x*cols);
     float r1 = h1(c + fi*131.0), r2 = h1(c*1.7 + fi*17.0 + 3.0);
     if (r2 > u_rain) continue;

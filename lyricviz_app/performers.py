@@ -19,7 +19,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QRadialGradient, QTransform
 
 DIR = Path(__file__).resolve().parent / "performers"
-SCENES = ("stage", "speakers")           # looks that have performers
+SCENES = ("stage", "speakers", "stacks3d")   # looks that have performers
 
 MOVES = [  # key, label, who it suits (stand = moves around, kit = behind drums/decks/stands)
     ("bounce", "Bounce on the beat", "both"),
@@ -271,7 +271,23 @@ def figure_height(pid: str, size: int, depth: float, scale: float, scene: str) -
     return size * 0.40 * persp * scale * meta["h"] * meta.get("scale", 1.0) / 380.0
 
 
-def draw(p: QPainter, size: int, t: float, settings, palette: dict, analysis=None, selected: int = -1):
+def frame_y(feet: float, fh: float) -> float:
+    """A stage line (0..1 in the design square) as a fraction of the frame height. The stage sits on the bottom
+    edge, so in a vertical frame (fh = height / shorter side > 1) the extra room is above it."""
+    return 1.0 - (1.0 - feet) / fh
+
+
+def stage_y(y: float, fh: float) -> float:
+    """Inverse of frame_y."""
+    return 1.0 - (1.0 - y) * fh
+
+
+def draw(p: QPainter, size: int, t: float, settings, palette: dict, analysis=None, selected: int = -1,
+         width: int | None = None, height: int | None = None):
+    """size: the frame's shorter side (figures scale with it); width/height: the frame.
+    x positions are fractions of the width; the stage stands on the bottom edge."""
+    W = width or size
+    H = height or size
     perf = getattr(settings, "performers", None)
     if not perf or settings.scene not in SCENES:
         return
@@ -299,8 +315,8 @@ def draw(p: QPainter, size: int, t: float, settings, palette: dict, analysis=Non
         B = B0 + float(pf.get("offset", 0.0))
         hit = hit_strength(analysis, settings, math.floor(B)) if pf.get("move") == "jump" else 0.0
         ps = pose(pf.get("move", "bounce"), B, float(pf.get("energy", 1.0)) * loud, level, hit)
-        fx = (float(pf.get("x", 0.5)) + ps["dx"]) * size
-        fy = feet_y * size
+        fx = (float(pf.get("x", 0.5)) + ps["dx"]) * W
+        fy = frame_y(feet_y, H / size) * H
         flip = bool(pf.get("flip")) != (ps["face"] < 0)
         # contact shadow on the floor
         sw = img.width() * 0.55
@@ -336,8 +352,11 @@ def draw(p: QPainter, size: int, t: float, settings, palette: dict, analysis=Non
     p.restore()
 
 
-def hit_test(size: int, x: float, y: float, settings) -> int:
-    """Index of the performer under (x, y) in 0..1 frame coordinates (front-most first), or -1."""
+def hit_test(size: int, x: float, y: float, settings, fw: float = 1.0, fh: float = 1.0) -> int:
+    """Index of the performer under (x, y) in 0..1 frame coordinates (front-most first), or -1.
+    fw, fh: frame width and height over its shorter side (1, 1 for square)."""
+    y = stage_y(y, fh)
+    aspect = fw
     perf = getattr(settings, "performers", None) or []
     order = sorted(range(len(perf)), key=lambda i: -perf[i].get("depth", 0.5))
     for i in order:
@@ -347,13 +366,14 @@ def hit_test(size: int, x: float, y: float, settings) -> int:
             continue
         feet_y, _ = stage_place(settings.scene, float(pf.get("depth", 0.6)))
         h = figure_height(pf["id"], 1, float(pf.get("depth", 0.6)), float(pf.get("size", 1.0)), settings.scene)
-        w = h * meta["w"] / meta["h"]
+        w = h * meta["w"] / meta["h"] / aspect
         if abs(x - float(pf.get("x", 0.5))) < w * 0.45 and feet_y - h < y < feet_y + 0.01:
             return i
     return -1
 
 
-def depth_from_y(scene: str, y: float) -> float:
-    """Inverse of stage_place: the depth whose feet line is at y."""
+def depth_from_y(scene: str, y: float, fh: float = 1.0) -> float:
+    """Inverse of stage_place: the depth whose feet line is at y (a fraction of the frame height)."""
+    y = stage_y(y, fh)
     lo, hi = (0.64, 0.975) if scene == "stage" else (0.86, 0.975)
     return min(max((y - lo) / (hi - lo), 0.0), 1.0)
