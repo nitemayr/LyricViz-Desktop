@@ -1,17 +1,15 @@
-"""Branching Tunnel: fly down a glowing tunnel that keeps forking, with flashes ahead on the big hits.
+"""Tunnel: race down a tube that bumps and bristles with the music, with flashes ahead on the big hits.
 
-A full-screen shader (no geometry), so it's cheap and works in every frame shape. The tunnel is drawn
-the classic demo way: each pixel's distance from the vanishing point gives its depth along the tube, its angle
-gives the position around the wall. A fork is a second tube that leaves the main one at the fork's depth and
-angles away; a ray still inside it where it leaves the main tube shows the branch's wall further on. As you
-reach a fork its opening grows to one side, then slides past as you keep to the main way.
+A full-screen shader (no geometry), so it works in every frame shape. Each pixel's line of sight is stepped out
+to where it meets the wall: a tube whose radius rises and falls with the song, like the landscape looks but all
+the way round you. Lows and mids raise smooth ridges in frequency bands around the tube, highs make spikes
+bristle. New sound enters deep ahead and rolls towards you at the speed you travel, so the bumps, the panels
+and the vehicles all stream past together.
 
-Vehicles are boxes (a body and a cabin) standing on the wall all the way round, in lanes, driving slower than
-you, so you pass them; you see their tops and their rear faces with the tail lights.
-
-The wall is panelled around its circumference by frequency band (lows at the sides, highs at top and bottom),
-lit by the song's recent spectrum. Big hits (the strongest beats) light a flash deep ahead and send a ring of
-light rushing towards you. Everything is a pure function of time, so preview and export match.
+The track itself is read from the whole song ahead (path_table): it climbs as the music builds, dives when it
+drops, kicks on the bass and banks with the mids. Vehicles are boxes (a body and a cabin) driving in grooves
+between the ridges, slower than you, so you pass them. The biggest hits light a flash deep ahead and send a ring
+of light rushing towards you. Everything is a pure function of time, so preview and export match.
 """
 from __future__ import annotations
 
@@ -19,136 +17,160 @@ import math
 
 import numpy as np
 
-FORK_EVERY = 36.0        # tunnel units between forks (about 5 s at an average pace)
-FORK_ANGLE = 0.36        # the branch's slope away from the main tube
+HIST_SECONDS = 6.0       # the spectrum history the renderer keeps (HIST frames at 30 fps)
+ZF = 24.0                # depth where new sound enters the tunnel (matches the shader)
 
 TUNNEL_FS = """#version 330
 in vec2 v_uv; out vec4 frag;
 uniform sampler2D u_hist;
 uniform float u_time, u_travel, u_fa, u_bass, u_beat, u_level, u_high, u_react, u_twist, u_anim;
 uniform vec3 c_top, c_horizon, c_low, c_mid, c_high, c_line, c_hl, c_sun;
-uniform vec2 u_vp;            // main vanishing point
-uniform vec4 u_fork;          // branch direction xy (screen slope), depth of the fork ahead, on (1) / off (0)
+uniform vec2 u_vp;            // where you're looking (sway)
 uniform vec4 u_fl[4];         // flashes: ring depth, strength, age (s), colour 0..3
-uniform float u_cars, u_cspeed;
+uniform float u_cars, u_cspeed;   // vehicles on/off, their speed along the tunnel (slower than you)
+uniform float u_bumps, u_hk, u_zoom;  // bumps on/off; history used per unit of depth; beat zoom
 uniform sampler2D u_path;     // the track's sideways/vertical path over the song (see path_table)
 uniform float u_pt, u_pk, u_curve, u_roll;
-uniform vec2 u_p0, u_slope;   // vehicles on/off, their speed along the tunnel (slower than you)
-const float R = 0.55;
+uniform vec2 u_p0, u_slope;
+const float R = 0.55, ZF = 24.0;          // tube radius; depth where new sound enters
 const float NL = 10.0, SP = 3.4, LC = 1.0, HB = 0.12, HC = 0.075, DENS = 0.55;
-vec2 axis(float z){            // where the tunnel's centre is at depth z ahead, relative to where you're heading
-  vec2 p = texture(u_path, vec2(u_pt + z * u_pk, 0.5)).rg;
-  return ((p - u_p0) - u_slope * z) * u_curve;
-}
 float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float spec(float band, float age){ return texture(u_hist, vec2(clamp(band, 0.0, 1.0), 1.0 - clamp(age, 0.0, 1.0))).r; }
 vec3 pick(float i){ return i < 0.5 ? c_hl : (i < 1.5 ? c_mid : (i < 2.5 ? c_line : c_sun)); }
 float aline(float x, float w){ float d = abs(fract(x) - 0.5); float fw = fwidth(x) * 1.2 + w; return smoothstep(0.5 - fw, 0.5, d); }
+vec2 axis(float z){            // where the tunnel's centre is at depth z ahead, relative to where you're heading
+  vec2 p = texture(u_path, vec2(u_pt + z * u_pk, 0.5)).rg;
+  return ((p - u_p0) - u_slope * z) * u_curve;
+}
+float twist(float z){ return z * 0.012 * u_twist + u_time * 0.01 * u_twist * u_anim; }
+// How far the wall stands in from the tube's radius at angle a (turns) and depth z: smooth ridges from the lows
+// and mids, bristling spikes from the highs, in frequency bands around the tube. Sound enters at ZF and rolls in.
+float disp(float a, float z){
+  float age = clamp((ZF - z) * u_hk, 0.0, 1.0);
+  float band = abs(fract(a + 0.25) * 2.0 - 1.0);
+  float e = spec(band * 0.75, age) * u_react;
+  float w = z + u_travel;
+  vec2 g = vec2(fract(a) * 20.0, w * 2.6);
+  vec2 id = floor(g), f = fract(g) - 0.5;
+  float cone = max(0.0, 1.0 - length(f) * 2.2);
+  float spike = pow(cone, 1.3) * step(0.3, hh(id)) * (0.35 + spec(0.25 + 0.5 * hh(id + 3.1), age) * 1.6) * u_react;
+  float d = 0.22 * e * e + 0.06 * e + 0.2 * spike * spike * (0.4 + e) + 0.03 * sin(w * 0.9 + fract(a) * 37.7) * u_level;
+  if (u_cars > 0.5) {                                     // keep the lanes flat-ish: the vehicles drive in grooves
+    float la = abs(fract(a * NL) - 0.5);
+    d *= mix(0.12, 1.0, smoothstep(0.24, 0.36, la));
+  }
+  return clamp(d, 0.0, 0.55) * u_bumps;
+}
 void main(){
-  vec2 q = (v_uv - 0.5) * vec2(u_fa, 1.0) / min(u_fa, 1.0);
+  vec2 q = (v_uv - 0.5) * vec2(u_fa, 1.0) / min(u_fa, 1.0) / u_zoom;
   float cr = cos(u_roll), sr = sin(u_roll);
   q = mat2(cr, sr, -sr, cr) * q;              // bank into the curves
-  // the track climbs, dives and turns with the music: find the depth whose (curved) centre this pixel looks at
   vec2 q0 = q - u_vp, c = vec2(0.0);
   for (int it = 0; it < 4; it++) { float zz = R / max(length(q0 - c), 1e-4); c = axis(zz) / zz; }
-  vec2 d1 = q0 - c;
-  float r1 = max(length(d1), 1e-4), z = R / r1;
-  float ang = atan(d1.y, d1.x);
-  bool br = false;
-  float r2 = 1e3;
-  if (u_fork.w > 0.5) {
-    // The branch is a tube of the same radius whose axis leaves the main axis at the fork's depth df and heads
-    // off along slope s. Along this pixel's ray the offset from the branch axis at depth z is z*(d1 - s) + s*df.
-    // If the ray is still inside the branch where it leaves the main tube, you see the branch wall further on.
-    vec2 s = u_fork.xy; float df = u_fork.z;
-    vec2 A = d1 - s, B = s * df;
-    vec2 L1 = z * A + B;
-    if (z > df && dot(L1, L1) < R * R) {
-      float aa = dot(A, A), ab = dot(A, B), bb = dot(B, B) - R * R;
-      float z2 = (-ab + sqrt(max(ab * ab - aa * bb, 0.0))) / max(aa, 1e-6);
-      if (z2 > z) { vec2 L2 = z2 * A + B; z = z2; ang = atan(L2.y, L2.x); br = true; }
+  float z0 = R / max(length(q0 - c), 1e-4);  // where the plain tube's wall would be
+  // step along the line of sight from where the tallest bump could start to the plain wall, then refine
+  float lo = z0 * 0.42, hi = z0 * 1.02, z = hi;
+  float a = 0.0, rr = 0.0;
+  if (u_bumps > 0.0) {
+    float prev = lo;
+    bool hit = false;
+    for (int i = 1; i <= 14; i++) {
+      float zz = mix(lo, hi, float(i) / 14.0);
+      vec2 d = q0 - axis(zz) / zz;
+      float aa = atan(d.y, d.x) / 6.28318 + twist(zz);
+      if (length(d) * zz >= R * (1.0 - disp(aa, zz))) { lo = prev; hi = zz; hit = true; break; }
+      prev = zz;
     }
-    r2 = length(d1 - s);                         // for the light at the branch's far end
+    if (hit) {
+      for (int i = 0; i < 5; i++) {
+        float zm = 0.5 * (lo + hi);
+        vec2 d = q0 - axis(zm) / zm;
+        float aa = atan(d.y, d.x) / 6.28318 + twist(zm);
+        if (length(d) * zm >= R * (1.0 - disp(aa, zm))) hi = zm; else lo = zm;
+      }
+    }
+    z = hi;
   }
-  // vehicles: boxes standing on the wall all the way round, in NL lanes, each with a cabin on top.
-  // A box of height h shows its top at depth R(1-h)/r and its rear face (towards you) between that and the wall.
+  vec2 d1 = q0 - axis(z) / z;
+  float r1 = max(length(d1), 1e-4);
+  a = atan(d1.y, d1.x) / 6.28318 + twist(z);
+  float h = disp(a, z);
+  // vehicles: boxes standing in the lanes, a body with a cabin; you see their tops and their rear faces
   float cz = 1e9; int cface = 0; float cu = 0.0, cv = 0.0, cid = 0.0, cpart = 0.0;
-  if (u_cars > 0.5 && !br) {
+  if (u_cars > 0.5) {
     float a0 = atan(d1.y, d1.x) / 6.28318;
     for (int part = 0; part < 2; part++) {
-      float h = part == 0 ? HB : HB + HC;
+      float hb = part == 0 ? HB : HB + HC;
       float x0 = part == 0 ? 0.0 : LC * 0.32, x1 = part == 0 ? LC : LC * 0.78;
-      float zt = R * (1.0 - h) / r1, zw = R / r1;
-      float at = a0 + zt * 0.012 * u_twist + u_time * 0.01 * u_twist * u_anim;
+      float zt = R * (1.0 - hb) / r1, zw = R / r1;
+      float at = a0 + twist(zt);
       float lane = floor(at * NL), la = fract(at * NL) - 0.5;
       if (abs(la) > 0.3) continue;
       float off = hh(vec2(lane, 3.7)) * SP, drive = u_time * u_cspeed * (0.85 + 0.3 * hh(vec2(lane, 9.1)));
       float xt = zt + u_travel - drive - off, xw = zw + u_travel - drive - off;
       float k = floor(xt / SP), lx = xt - k * SP;
-      if (lx > x0 && lx < x1 && hh(vec2(lane, k)) < DENS && zt < cz) {        // the top
+      if (lx > x0 && lx < x1 && hh(vec2(lane, k)) < DENS && zt < cz) {
         cz = zt; cface = 1; cu = la / 0.3; cv = (lx - x0) / (x1 - x0); cid = hh(vec2(k, lane)); cpart = float(part);
       }
       float kr = lx < x0 ? k : k + 1.0, rear = kr * SP + x0;
-      if (rear <= xw && hh(vec2(lane, kr)) < DENS) {                          // the rear face
+      if (rear <= xw && hh(vec2(lane, kr)) < DENS) {
         float zr = zt + (rear - xt);
         if (zr < cz) {
           cz = zr; cface = 2; cu = la / 0.3; cid = hh(vec2(kr, lane)); cpart = float(part);
-          float lo = part == 0 ? 0.0 : HB;
-          cv = ((1.0 - r1 * zr / R) - lo) / (h - lo);                          // 0 at the bottom, 1 at the top
+          float lo2 = part == 0 ? 0.0 : HB;
+          cv = ((1.0 - r1 * zr / R) - lo2) / (hb - lo2);
         }
       }
     }
+    if (cz > z) cface = 0;                    // hidden behind a bump
   }
-  float w = z + u_travel;                     // position along the tunnel
-  float a = ang / 6.28318 + z * 0.012 * u_twist + u_time * 0.01 * u_twist * u_anim;
-  float band = abs(fract(a + 0.25) * 2.0 - 1.0);           // mirrored around the wall
+  float w = z + u_travel;
   float sect = floor(fract(a) * 32.0);
   float sb = abs(fract((sect + 0.5) / 32.0 + 0.25) * 2.0 - 1.0);
-  float e = spec(sb, z / 45.0) * u_react;
-  float far = clamp(1.0 - fwidth(w * 0.5) * 1.6, 0.0, 1.0);          // lines fade once they get too dense
-  float ring = aline(w * 0.5, 0.02) * far;                  // panel seams
+  float e = spec(sb * 0.75, clamp((ZF - z) * u_hk, 0.0, 1.0)) * u_react;
+  float far = clamp(1.0 - fwidth(w) * 1.6, 0.0, 1.0);
+  float ring = aline(w, 0.03) * far;
   float seam = aline(fract(a) * 32.0, 0.03) * clamp(1.0 - fwidth(a * 32.0) * 1.6, 0.0, 1.0);
-  float rib = aline(w * 0.125, 0.012) * clamp(1.0 - fwidth(w * 0.125) * 1.6, 0.0, 1.0);   // a rib every 8 units
-  float panel = 0.55 + 0.45 * fract(sin(dot(vec2(sect, floor(w * 0.5)), vec2(12.9898, 78.233))) * 43758.5453);
-  vec3 wall = c_low * (0.25 + 0.3 * panel);
-  float tile = hh(vec2(sect, floor(w * 0.5)) + 0.37);
-  float on = smoothstep(tile - 0.08, tile + 0.08, e * 1.25);              // tiles light up like an equalizer
-  vec3 glow = mix(c_mid, c_hl, sb) * (on * (0.18 + e * 0.3) + e * 0.03) * panel;
-  vec3 lines = c_line * (max(ring, seam) * (0.08 + e * 0.6) + rib * (0.25 + u_beat * 0.9 * u_react));
-  vec3 col = wall + glow + lines;
-  if (cface > 0) {                            // a vehicle is nearer than the wall here
+  float rib = aline(w * 0.25, 0.015) * clamp(1.0 - fwidth(w * 0.25) * 1.6, 0.0, 1.0);
+  // light: surfaces facing you (the fronts of ridges and spikes) catch it, the backs fall into shadow
+  float slope = (disp(a, z + 0.12) - disp(a, z - 0.12)) / 0.24;
+  float side = (disp(a + 0.004, z) - disp(a - 0.004, z)) / 0.008;
+  float shade = clamp(0.55 + slope * 6.0 + side * 0.02, 0.12, 1.6);
+  float hn = h / 0.4;
+  vec3 col = mix(c_low * 0.5, c_mid * 0.8, smoothstep(0.0, 0.6, hn)) * shade;
+  col = mix(col, c_hl * 1.1, smoothstep(0.55, 1.0, hn));                    // glowing tips
+  col += c_line * (max(ring, seam) * (0.06 + e * 0.3) * (1.0 - smoothstep(0.1, 0.4, hn))
+                   + rib * (0.2 + u_beat * 0.8 * u_react));
+  if (cface > 0) {
     z = cz;
     vec3 body = pick(floor(cid * 4.0)) * 0.55 + vec3(0.04);
     float lit = 0.5 + e * 0.5 + u_beat * 0.25 * u_react;
     if (cface == 1) {
       col = body * (cpart > 0.5 ? 0.55 : 0.8) * lit;
-      col += c_line * aline(cu * 0.5 + 0.5, 0.42) * 0.25;                    // edge trim
-      if (cpart > 0.5) col = mix(col, c_top * 0.4 + c_line * 0.15, 0.6);    // glass roof
+      col += c_line * aline(cu * 0.5 + 0.5, 0.42) * 0.25;
+      if (cpart > 0.5) col = mix(col, c_top * 0.4 + c_line * 0.15, 0.6);
     } else if (cpart < 0.5) {
       col = body * 0.45 * lit;
       float tl = step(0.55, abs(cu)) * step(abs(cu), 0.92) * step(0.45, cv) * step(cv, 0.78);
-      col += vec3(1.0, 0.12, 0.08) * tl * (2.2 + u_bass * 2.0 * u_react);   // tail lights
-      col += c_hl * step(abs(cu), 0.25) * step(0.5, cv) * step(cv, 0.72) * 0.35; // plate
+      col += vec3(1.0, 0.12, 0.08) * tl * (2.2 + u_bass * 2.0 * u_react);
+      col += c_hl * step(abs(cu), 0.25) * step(0.5, cv) * step(cv, 0.72) * 0.35;
     } else {
-      col = mix(c_top * 0.3, c_line * 0.4, smoothstep(0.0, 1.0, cv)) + body * 0.15;   // rear window
+      col = mix(c_top * 0.3, c_line * 0.4, smoothstep(0.0, 1.0, cv)) + body * 0.15;
     }
   }
   float fade = exp(-z * 0.085);
   col *= fade;
-  // flashes on big hits: a pulse deep ahead and a ring of light rushing towards you
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 4; i++) {                 // flashes on big hits
     vec4 f = u_fl[i];
     if (f.y <= 0.0) continue;
     vec3 fc = pick(f.w);
     float k = f.y * exp(-f.z * 1.6);
-    col += fc * exp(-abs(z - f.x) * 1.3) * k * 2.2 * (0.6 + 0.4 * seam + ring);
+    col += fc * exp(-abs(z - f.x) * 1.3) * k * 2.2 * (0.5 + 0.5 * hn + ring);
     col += fc * exp(-r1 * (5.0 + f.z * 12.0)) * f.y * exp(-f.z * 4.0) * 2.0;
     col += fc * f.y * exp(-f.z * 7.0) * 0.05;
   }
-  // the light at the end of the tunnel (and of the branch)
   vec3 core = mix(c_sun, c_hl, 0.35) * (0.15 + u_level * 0.5 * u_react + u_bass * 0.25 * u_react);
-  col += core * exp(-r1 * 10.0);
-  if (u_fork.w > 0.5) col += core * 0.6 * exp(-r2 * 10.0) * step(0.0, u_fork.z);
+  col += core * exp(-length(q0 - axis(60.0) / 60.0) * 10.0);
   col = mix(col, c_horizon * 0.25, (1.0 - fade) * 0.35);
   frag = vec4(max(col, 0.0), 1.0);
 }
@@ -157,18 +179,6 @@ void main(){
 
 def _hash(k: int) -> float:
     return (math.sin(k * 127.1 + 311.7) * 43758.5453) % 1.0
-
-
-def fork(travel: float, vp: tuple) -> tuple:
-    """The fork nearest ahead (or just passed): branch slope on screen, its depth (negative once passed), on."""
-    u = (travel / FORK_EVERY) % 1.0
-    k = math.floor(travel / FORK_EVERY)
-    if u < 0.3:                             # just passed: keep it until it has slid off the screen
-        idx, df = k, -FORK_EVERY * u
-    else:
-        idx, df = k + 1, FORK_EVERY * (1.0 - u)
-    th = _hash(idx) * math.tau
-    return (math.cos(th) * FORK_ANGLE, math.sin(th) * FORK_ANGLE * 0.8, df, 1.0)
 
 
 PATH_W = 4096

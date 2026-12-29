@@ -26,12 +26,13 @@ Running from source shows "(dev)" instead.
   either kind of stacks.
 - **Scribbles:** layers of hand-drawn nonsense behind everything, at three depths and strengths, that wobble like
   hand-drawn animation and flash with the bass, mids and beat. Chalk, palette colours or the original ink.
-- **Branching Tunnel** look: race down a glowing tunnel that keeps forking. The track is read from the whole
-  song ahead of you, so it climbs as the music builds, dives when it drops, kicks on the bass and banks left
-  and right with the mids. Wall panels light up like an equalizer by frequency band; the biggest hits flash
-  deep ahead and send a ring of light rushing towards you. Vehicles drive on the floor all the way round and
-  you pass them (tail lights and all); vehicles, forks and flashes each switch on or off. Sliders for the
-  ride, spiral, speed and reactivity. Palettes Hyperdrive, Wormhole and Mainframe.
+- **Tunnel** look: race down a tube that bumps and bristles with the music all the way round you. Lows and mids
+  raise ridges in frequency bands around the tube and highs make spikes bristle; new sound rises from the walls
+  deep ahead and rolls towards you as you travel. The track is read from the whole song ahead, so it climbs as
+  the music builds, dives when it drops, kicks on the bass and banks with the mids, and the view leans into the
+  turns. The biggest hits flash deep ahead and send a ring of light rushing towards you. Vehicles drive in
+  grooves between the ridges and you pass them, tail lights and all. Bumps, flashes and vehicles each switch on
+  or off; sliders for the ride, spiral, speed and reactivity. Palettes Hyperdrive, Wormhole and Mainframe.
 - **Seasonal look**, with a Season picker on the Look tab and palettes for each season:
   - New Year's: a snowy night by the city, windows flickering with the music, fireworks bursting on the
     song's biggest beats and gold confetti

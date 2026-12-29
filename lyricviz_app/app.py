@@ -793,17 +793,17 @@ class MainWindow(QMainWindow):
                                       ("slider", "reactivity", "Palms and sea react to music", 0.0, 2.0),
                                       ("slider", "speed", "Cruise speed", 0.0, 3.0),
                                       ("check", "headstones", "Palm trees")]),
-                ("Branching Tunnel", [("hint", "Race down a glowing tunnel that keeps forking. The track climbs as the "
-                                               "music builds, dives when it drops and banks with the mids. Wall "
-                                               "panels light up by frequency band; the biggest hits flash deep ahead and send rings "
-                                               "of light rushing towards you."),
-                                      ("slider", "reactivity", "Walls react to music", 0.0, 2.0),
-                                      ("slider", "speed", "Speed", 0.0, 3.0),
-                                      ("slider", "tunnel_curve", "Ride (climbs, dives and banks with the music)", 0.0, 2.5),
-                                      ("slider", "tunnel_twist", "Spiral", 0.0, 3.0),
-                                      ("check", "headstones", "Branches (forks in the tunnel)"),
-                                      ("check", "wisps", "Flashes on big hits"),
-                                      ("check", "vehicles", "Vehicles on the floor all the way round")])):
+                ("Tunnel", [("hint", "Race down a tube that bumps and bristles with the music all the way round "
+                                     "you. New sound rises from the walls deep ahead and rolls towards you; the "
+                                     "track climbs as the music builds, dives when it drops and banks with the "
+                                     "mids. The biggest hits flash ahead of you."),
+                            ("slider", "reactivity", "Bumps react to music", 0.0, 2.0),
+                            ("slider", "speed", "Speed", 0.2, 3.0),
+                            ("slider", "tunnel_curve", "Ride (climbs, dives and banks with the music)", 0.0, 2.5),
+                            ("slider", "tunnel_twist", "Spiral", 0.0, 3.0),
+                            ("check", "headstones", "Bumps and spikes"),
+                            ("check", "wisps", "Flashes on big hits"),
+                            ("check", "vehicles", "Vehicles on the floor all the way round")])):
             g = QGroupBox(title)
             gl = QGridLayout(g)
             for r, row in enumerate(rows):

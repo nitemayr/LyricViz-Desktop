@@ -389,7 +389,7 @@ SCENES = {  # scene -> (label, palettes that suit it; first is the default)
     "seasonal": ("Seasonal", ["Cherry Blossom", "April Showers"]),     # the palettes follow the season
     "weed": ("Weed Style", ["Kush", "Purple Haze", "Rasta"]),
     "miami": ("Palm Trees Miami", ["Vice Sunset", "Ocean Drive", "South Beach"]),
-    "tunnel": ("Branching Tunnel", ["Hyperdrive", "Wormhole", "Mainframe"]),
+    "tunnel": ("Tunnel", ["Hyperdrive", "Wormhole", "Mainframe"]),
 }
 
 SEASON_PALETTES = {  # Seasonal look: season -> palettes that suit it (first is the default)
@@ -432,9 +432,9 @@ class Settings:
     bloom: float = 1.0
     reactivity: float = 1.0            # starfield/graveyard: how much the scene reacts (0 = still)
     speed: float = 1.0                 # starfield/graveyard travel speed
-    vehicles: bool = True              # Branching Tunnel: cars on the tunnel floor all the way round
-    tunnel_curve: float = 1.0          # Branching Tunnel: how hard the track climbs, dives and banks with the music
-    tunnel_twist: float = 1.0          # Branching Tunnel: how much the tunnel spirals
+    vehicles: bool = True              # Tunnel: cars on the tunnel floor all the way round
+    tunnel_curve: float = 1.0          # Tunnel: how hard the track climbs, dives and banks with the music
+    tunnel_twist: float = 1.0          # Tunnel: how much the tunnel spirals
     season: str = "spring"             # Seasonal look: newyear | valentines | easter | spring | summer | fall | winter | christmas
     headstones: bool = True            # graveyard props
     wisps: bool = True                 # graveyard will-o'-wisps

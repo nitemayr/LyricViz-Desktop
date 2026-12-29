@@ -608,7 +608,7 @@ class GLScene:
         # Etherwave Storm
         self.storm_sky = ctx.program(vertex_shader=FS_VS, fragment_shader=storm_lib.SKY_FS.replace("{NOISE}", NOISE))
         self.rain_prog = ctx.program(vertex_shader=FS_VS, fragment_shader=storm_lib.RAIN_FS)
-        self.tunnel_prog = ctx.program(vertex_shader=FS_VS, fragment_shader=tunnel_lib.TUNNEL_FS)   # Branching Tunnel
+        self.tunnel_prog = ctx.program(vertex_shader=FS_VS, fragment_shader=tunnel_lib.TUNNEL_FS)   # Tunnel
         for p in (self.space_prog, self.night_prog, self.post_prog, self.storm_sky, self.rain_prog, self.tunnel_prog):
             self.fs[p] = ctx.vertex_array(p, [(fs_buf, "2f", "in_pos")])
         self.hist = ctx.texture((64, HIST), 1, dtype="f2")
@@ -803,14 +803,13 @@ class GLScene:
                   u_stars=night_sky[0], u_moon_r=night_sky[1], u_crater=night_sky[2], u_aurora=night_sky[3],
                   u_md=night_sky[4])
         if scene == "tunnel":
-            rate = float(a.travel[-1]) / max(a.duration, 1e-3)
-            steady = t * rate
-            trav = (steady + (float(a.travel[f]) - steady) * min(react, 1.0)) * 0.8 * settings.speed
+            # Sound enters deep ahead and rolls towards you; the wall pattern moves at the same speed, so ridges,
+            # spikes, panels and vehicles all travel together.
+            ups = 7.0 * max(settings.speed, 0.2)                       # tunnel units per second
+            hk = 1.0 / (tunnel_lib.HIST_SECONDS * ups)                # history used per unit of depth
             cm, kick = settings.camera_motion, settings.cam_kick
             vp = (math.sin(t * 0.23) * 0.07 * cm + math.sin(t * 0.61) * 0.015 * cm,
                   math.cos(t * 0.19) * 0.05 * cm - beat * 0.02 * kick)
-            fk = tunnel_lib.fork(trav, vp) if settings.headstones else (0.0, 0.0, 0.0, 0.0)
-            ups = rate * 0.8 * max(settings.speed, 0.05)
             if getattr(self, "_tun_path_for", None) is not a:
                 tab = tunnel_lib.path_table(a)
                 if getattr(self, "tun_path", None) is None:
@@ -820,14 +819,16 @@ class GLScene:
                 self.tun_path.write(tab.tobytes())
                 self._tun_path_for = a
             self.tun_path.use(1)
-            self._set(sky, u_path=1, u_curve=settings.tunnel_curve, **tunnel_lib.path_view(a, t, ups))
             self.hist.use(0)
-            self._set(sky, u_hist=0, u_time=t, u_anim=1.0 if settings.bg_anim else 0.0, u_travel=trav,
+            self._set(sky, u_hist=0, u_path=1, u_curve=settings.tunnel_curve, **tunnel_lib.path_view(a, t, ups),
+                      u_time=t, u_anim=1.0 if settings.bg_anim else 0.0, u_travel=t * ups, u_hk=hk,
                       u_fa=self.w / self.h, u_bass=bass, u_beat=beat, u_level=level, u_high=high, u_react=react,
                       u_twist=settings.tunnel_twist, c_low=col["low"], c_mid=col["mid"], c_high=col["high"],
-                      c_line=col["line"], c_hl=col["highlight"], u_vp=vp, u_fork=fk,
+                      c_line=col["line"], c_hl=col["highlight"], u_vp=vp,
+                      u_zoom=1.0 + beat * 0.06 * kick + bass * 0.04 * react,
+                      u_bumps=1.0 if settings.headstones else 0.0,
                       u_fl=tunnel_lib.flashes(a, t, 1.0 if settings.wisps else 0.0),
-                      u_cars=1.0 if settings.vehicles else 0.0, u_cspeed=rate * 0.8 * settings.speed * 0.45)
+                      u_cars=1.0 if settings.vehicles else 0.0, u_cspeed=ups * 0.45)
         self._fs(sky)
         ctx.enable(moderngl.DEPTH_TEST)
         self.hist.use(0)

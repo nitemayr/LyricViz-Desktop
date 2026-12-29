@@ -41,8 +41,8 @@
 **LyricViz turns a song and its lyrics into a square, audio-reactive lyric video, ready for social media.**
 Drop in an MP3, add the lyrics (or let LyricViz read them from the file), pick a scene and press Export.
 
-- Fourteen looks: Synthwave, Starfield, Graveyard, Mushrooms, Flowers, Endless Road, Speaker Stacks, 3D Speaker Stacks, Stage, Etherwave Storm, Seasonal, Weed Style, Palm Trees Miami and Branching Tunnel, all reacting to the music
-- A Branching Tunnel ride that climbs, dives and banks with the song, with traffic to race past and flashes on the big hits
+- Fourteen looks: Synthwave, Starfield, Graveyard, Mushrooms, Flowers, Endless Road, Speaker Stacks, 3D Speaker Stacks, Stage, Etherwave Storm, Seasonal, Weed Style, Palm Trees Miami and Tunnel, all reacting to the music
+- A Tunnel ride through walls that bump and bristle with the music, climbing, diving and banking with the song, with traffic to race past and flashes on the big hits
 - Seasonal looks for New Year's, Valentine's Day, Easter, Spring, Summer, Fall, Winter and Christmas, with fireworks, snow, petals, falling leaves and floating hearts
 - Scribble layers of hand-drawn nonsense behind everything
 - The song's cover art from the MP3, floating and pulsing to the music with spectrum bars off its edges
