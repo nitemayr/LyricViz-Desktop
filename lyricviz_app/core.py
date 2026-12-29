@@ -345,6 +345,31 @@ PALETTES = {
                      "mid": "#ff7a1f", "high": "#ffd24a", "line": "#ffc860", "text": "#fff6e6", "highlight": "#ffcf4a"},
     "Ink Poster":   {"sky_top": "#efe8d8", "sky_horizon": "#d8ccb2", "sun": "#8a7a5c", "low": "#f6f1e6",
                      "mid": "#2a2a2a", "high": "#c0392b", "line": "#151515", "text": "#ffffff", "highlight": "#e0453a"},
+    "Midnight Gold": {"sky_top": "#02030c", "sky_horizon": "#141a3a", "sun": "#ffe9b0", "low": "#0a0c18", "mid": "#ff3fb4", "high": "#cfd8ef", "line": "#ffe08a", "text": "#ffffff", "highlight": "#3fe0ff"},
+    "Champagne": {"sky_top": "#0a0612", "sky_horizon": "#3a2440", "sun": "#fff0d0", "low": "#120c14", "mid": "#ffd27a", "high": "#e8dcd0", "line": "#fff3c8", "text": "#ffffff", "highlight": "#ff7ac0"},
+    "Valentine": {"sky_top": "#5a1a5a", "sky_horizon": "#f07aa0", "sun": "#ffe0ea", "low": "#3a0c22", "mid": "#ff3f7a", "high": "#8a2a52", "line": "#ffc0d8", "text": "#ffffff", "highlight": "#ff0a54"},
+    "Rose Night": {"sky_top": "#0c0208", "sky_horizon": "#3a0a22", "sun": "#ffd0e0", "low": "#1c0610", "mid": "#ff2a5f", "high": "#4a1028", "line": "#ff8fb0", "text": "#ffffff", "highlight": "#ff5a8a"},
+    "Easter Pastel": {"sky_top": "#5aa0f0", "sky_horizon": "#cfe4fa", "sun": "#fff6d8", "low": "#2e6a2a", "mid": "#c9a7ff", "high": "#7cc858", "line": "#ffd6ec", "text": "#ffffff", "highlight": "#fff07a"},
+    "Easter Morning": {"sky_top": "#6a8fd8", "sky_horizon": "#ffd8b0", "sun": "#fff0c0", "low": "#4a6a28", "mid": "#8fe0d0", "high": "#a8c858", "line": "#ffb0c8", "text": "#ffffff", "highlight": "#ffd84a"},
+    "Cherry Blossom": {"sky_top": "#4a90e0", "sky_horizon": "#cddff0", "sun": "#fff4e0", "low": "#24501f", "mid": "#ff8fb8", "high": "#6ab040", "line": "#ffc8dc", "text": "#ffffff", "highlight": "#ffffff"},
+    "April Showers": {"sky_top": "#6a7a8a", "sky_horizon": "#c8d0d8", "sun": "#e8eef0", "low": "#2a4a2a", "mid": "#b08fff", "high": "#5f9a48", "line": "#f0b8d8", "text": "#ffffff", "highlight": "#ffe27a"},
+    "High Summer": {"sky_top": "#2f7fe0", "sky_horizon": "#a8d8ff", "sun": "#fff6cc", "low": "#3a6a1c", "mid": "#ff6a3d", "high": "#8cc030", "line": "#ffe9a0", "text": "#ffffff", "highlight": "#3f9a2a"},
+    "Summer Dusk": {"sky_top": "#060818", "sky_horizon": "#3a2a5a", "sun": "#ffd8a0", "low": "#0e1a10", "mid": "#ff8a3d", "high": "#2a4a24", "line": "#e8ff8a", "text": "#ffffff", "highlight": "#3f7a2a"},
+    "Autumn Gold": {"sky_top": "#4a7ac8", "sky_horizon": "#f0d0a0", "sun": "#ffe0a8", "low": "#4a2a12", "mid": "#e8682a", "high": "#8a5a2a", "line": "#c8281a", "text": "#ffffff", "highlight": "#ffc21a"},
+    "Harvest Moon": {"sky_top": "#050308", "sky_horizon": "#2a1408", "sun": "#ffb050", "low": "#1a0e06", "mid": "#e0602a", "high": "#3a240e", "line": "#b0281a", "text": "#ffffff", "highlight": "#ffb82a"},
+    "Winter Night": {"sky_top": "#020612", "sky_horizon": "#12243e", "sun": "#e8f2ff", "low": "#0e1a2a", "mid": "#3fe0a0", "high": "#d8e6f5", "line": "#e8f4ff", "text": "#ffffff", "highlight": "#9f7aff"},
+    "Frost Morning": {"sky_top": "#5a8ac8", "sky_horizon": "#c4d6ea", "sun": "#fff6e8", "low": "#2a3a4a", "mid": "#7fb0e0", "high": "#dfe8f2", "line": "#ffffff", "text": "#ffffff", "highlight": "#b8d8ff"},
+    "Christmas Eve": {"sky_top": "#02040c", "sky_horizon": "#101c34", "sun": "#ffe9a8", "low": "#0c1420", "mid": "#ff2a2a", "high": "#dfe8f5", "line": "#e8f0ff", "text": "#ffffff", "highlight": "#2aff6a"},
+    "Candy Cane": {"sky_top": "#10040a", "sky_horizon": "#3a1020", "sun": "#fff0e8", "low": "#1a0a10", "mid": "#ff3a4a", "high": "#f4e8ec", "line": "#ffffff", "text": "#ffffff", "highlight": "#ffd24a"},
+    "Kush": {"sky_top": "#020804", "sky_horizon": "#0f2a14", "sun": "#d8ffb0", "low": "#0a1a0a", "mid": "#b05cff", "high": "#3faa38", "line": "#8aff6a", "text": "#ffffff", "highlight": "#e6ff5a"},
+    "Purple Haze": {"sky_top": "#0a0414", "sky_horizon": "#3a1a5a", "sun": "#ffd8ff", "low": "#120a1a", "mid": "#ff6ad8", "high": "#4aba3a", "line": "#c89aff", "text": "#ffffff", "highlight": "#a8ff5a"},
+    "Rasta": {"sky_top": "#050403", "sky_horizon": "#2a1a06", "sun": "#ffd23f", "low": "#0c140a", "mid": "#ff3a2a", "high": "#3a9a2a", "line": "#ffd23f", "text": "#ffffff", "highlight": "#3aff5a"},
+    "Vice Sunset": {"sky_top": "#1a0a3a", "sky_horizon": "#ff6a8a", "sun": "#ffd27a", "low": "#0a3a4a", "mid": "#ff3fb4", "high": "#e8c89a", "line": "#3fe0ff", "text": "#ffffff", "highlight": "#ff9a3f"},
+    "Ocean Drive": {"sky_top": "#04020e", "sky_horizon": "#3a0a4a", "sun": "#ff3fb4", "low": "#041a2a", "mid": "#3fe0ff", "high": "#6a5a7a", "line": "#ff3fb4", "text": "#ffffff", "highlight": "#3fe0ff"},
+    "South Beach": {"sky_top": "#3a8ae0", "sky_horizon": "#ffd0c0", "sun": "#fff0b0", "low": "#0a6a8a", "mid": "#ff5aa0", "high": "#f4dcb0", "line": "#7ff6ff", "text": "#ffffff", "highlight": "#ffcf4a"},
+    "Hyperdrive": {"sky_top": "#04060f", "sky_horizon": "#1a2a5a", "sun": "#e8f4ff", "low": "#141c34", "mid": "#3f6aff", "high": "#8ab4ff", "line": "#3fe0ff", "text": "#ffffff", "highlight": "#ff3fb4"},
+    "Wormhole": {"sky_top": "#08030c", "sky_horizon": "#3a1240", "sun": "#ffd8a0", "low": "#22102a", "mid": "#a03fff", "high": "#ff8a3d", "line": "#ff6a2a", "text": "#ffffff", "highlight": "#ffd23f"},
+    "Mainframe": {"sky_top": "#010402", "sky_horizon": "#0a2a12", "sun": "#d8ffd8", "low": "#0a1a0e", "mid": "#1aff6a", "high": "#7aff9a", "line": "#2aff5a", "text": "#e8ffe8", "highlight": "#c8ff3a"},
     "Mono":   {"sky_top": "#000000", "sky_horizon": "#1c1c1c", "sun": "#ffffff", "low": "#0a0a0a",
                "mid": "#9a9a9a", "high": "#ffffff", "line": "#ffffff", "text": "#ffffff", "highlight": "#ffffff"},
 }
@@ -361,7 +386,25 @@ SCENES = {  # scene -> (label, palettes that suit it; first is the default)
     "stacks3d": ("3D Speaker Stacks", ["Club Night", "Sound System", "Violet Rain"]),
     "stage": ("Stage", ["Club Night", "Sound System", "Ink Poster"]),
     "storm": ("Etherwave Storm", ["Etherwave Storm", "Thunderhead", "Violet Rain"]),
+    "seasonal": ("Seasonal", ["Cherry Blossom", "April Showers"]),     # the palettes follow the season
+    "weed": ("Weed Style", ["Kush", "Purple Haze", "Rasta"]),
+    "miami": ("Palm Trees Miami", ["Vice Sunset", "Ocean Drive", "South Beach"]),
+    "tunnel": ("Branching Tunnel", ["Hyperdrive", "Wormhole", "Mainframe"]),
 }
+
+SEASON_PALETTES = {  # Seasonal look: season -> palettes that suit it (first is the default)
+    "newyear": ["Midnight Gold", "Champagne"], "valentines": ["Valentine", "Rose Night"],
+    "easter": ["Easter Pastel", "Easter Morning"], "spring": ["Cherry Blossom", "April Showers"],
+    "summer": ["High Summer", "Summer Dusk"], "fall": ["Autumn Gold", "Harvest Moon"],
+    "winter": ["Winter Night", "Frost Morning"], "christmas": ["Christmas Eve", "Candy Cane"],
+}
+
+
+def scene_palettes(scene: str, season: str = "spring") -> list:
+    """The palettes that suit a look (for Seasonal, the chosen season's)."""
+    if scene == "seasonal":
+        return SEASON_PALETTES.get(season, SEASON_PALETTES["spring"])
+    return SCENES.get(scene, SCENES["synthwave"])[1]
 
 
 @dataclass
@@ -389,6 +432,10 @@ class Settings:
     bloom: float = 1.0
     reactivity: float = 1.0            # starfield/graveyard: how much the scene reacts (0 = still)
     speed: float = 1.0                 # starfield/graveyard travel speed
+    vehicles: bool = True              # Branching Tunnel: cars on the tunnel floor all the way round
+    tunnel_curve: float = 1.0          # Branching Tunnel: how hard the track climbs, dives and banks with the music
+    tunnel_twist: float = 1.0          # Branching Tunnel: how much the tunnel spirals
+    season: str = "spring"             # Seasonal look: newyear | valentines | easter | spring | summer | fall | winter | christmas
     headstones: bool = True            # graveyard props
     wisps: bool = True                 # graveyard will-o'-wisps
     bg_react: float = 1.0              # sky/sun/moon/nebula response to the music (0 = ignores it)

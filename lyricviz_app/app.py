@@ -25,6 +25,7 @@ from . import crowd as crowd_lib
 from . import scribbles as scribble_lib
 from . import cover as cover_lib
 from . import spectrum as spectrum_lib
+from . import themes as themes_lib
 from . import performers as perf_lib
 from . import tags as tags_lib
 from . import whisper_env
@@ -774,11 +775,52 @@ class MainWindow(QMainWindow):
                            ("slider", "reactivity", "Cones pump with the music", 0.0, 2.0),
                            ("slider", "height_scale", "Stack size", 0.7, 1.25),
                            ("check", "headstones", "Light beams from the truss"),
-                           ("check", "wisps", "Sound rings from the subs")])):
+                           ("check", "wisps", "Sound rings from the subs")]),
+                ("Seasonal", [("season",),
+                              ("hint", ""),
+                              ("slider", "reactivity", "Scenery reacts to music", 0.0, 2.0),
+                              ("slider", "speed", "Drift speed", 0.0, 3.0),
+                              ("check", "headstones", "Scenery (trees, eggs, hearts, presents, buildings)"),
+                              ("check", "wisps", "In the air (snow, petals, leaves, hearts, fireflies, fireworks)")]),
+                ("Weed Style", [("hint", "Rows of fan-leaf plants that sway and glow with their own frequency bands, "
+                                         "under a hazy sky with drifting smoke."),
+                                ("slider", "reactivity", "Plants react to music", 0.0, 2.0),
+                                ("slider", "speed", "Drift speed", 0.0, 3.0),
+                                ("check", "headstones", "Plants"),
+                                ("check", "wisps", "Drifting smoke")]),
+                ("Palm Trees Miami", [("hint", "Palm-lined beach at sunset with a neon sea. The palms glow at the "
+                                               "edges with the music and the waves flash on the beat."),
+                                      ("slider", "reactivity", "Palms and sea react to music", 0.0, 2.0),
+                                      ("slider", "speed", "Cruise speed", 0.0, 3.0),
+                                      ("check", "headstones", "Palm trees")]),
+                ("Branching Tunnel", [("hint", "Race down a glowing tunnel that keeps forking. The track climbs as the "
+                                               "music builds, dives when it drops and banks with the mids. Wall "
+                                               "panels light up by frequency band; the biggest hits flash deep ahead and send rings "
+                                               "of light rushing towards you."),
+                                      ("slider", "reactivity", "Walls react to music", 0.0, 2.0),
+                                      ("slider", "speed", "Speed", 0.0, 3.0),
+                                      ("slider", "tunnel_curve", "Ride (climbs, dives and banks with the music)", 0.0, 2.5),
+                                      ("slider", "tunnel_twist", "Spiral", 0.0, 3.0),
+                                      ("check", "headstones", "Branches (forks in the tunnel)"),
+                                      ("check", "wisps", "Flashes on big hits"),
+                                      ("check", "vehicles", "Vehicles on the floor all the way round")])):
             g = QGroupBox(title)
             gl = QGridLayout(g)
             for r, row in enumerate(rows):
-                if row[0] == "slider":
+                if row[0] == "season":
+                    gl.addWidget(QLabel("Season"), r, 0)
+                    self.season_combo = QComboBox()
+                    for k, label in themes_lib.SEASONS.items():
+                        self.season_combo.addItem(label, k)
+                    self.season_combo.currentIndexChanged.connect(
+                        lambda _i: self.set_season(self.season_combo.currentData()))
+                    gl.addWidget(self.season_combo, r, 1)
+                elif row[0] == "hint" and not row[1]:
+                    self.season_hint = QLabel("")
+                    self.season_hint.setObjectName("muted")
+                    self.season_hint.setWordWrap(True)
+                    gl.addWidget(self.season_hint, r, 0, 1, 2)
+                elif row[0] == "slider":
                     gl.addWidget(QLabel(row[2]), r, 0)
                     gl.addWidget(self._slider(row[1], row[3], row[4]), r, 1)
                 elif row[0] == "hint":
@@ -997,7 +1039,7 @@ class MainWindow(QMainWindow):
 
     def _fill_palettes(self):
         scene = self.settings.scene if self.settings.scene in SCENES else "synthwave"
-        mine = SCENES[scene][1]
+        mine = core.scene_palettes(scene, self.settings.season)
         self.pal_combo.blockSignals(True)
         self.pal_combo.clear()
         names = mine + [p for p in PALETTES if p not in mine]
@@ -1059,9 +1101,31 @@ class MainWindow(QMainWindow):
         note = core.frame_note(key, self.settings.frame)
         if note and note[0] == "warn":
             self.statusBar().showMessage("⚠ " + note[1], 12000)
-        if self.settings.palette not in SCENES[key][1]:
-            self.settings.palette = SCENES[key][1][0]
+        if self.settings.palette not in core.scene_palettes(key, self.settings.season):
+            self.settings.palette = core.scene_palettes(key, self.settings.season)[0]
         self._fill_palettes()
+        self._changed()
+
+    SEASON_HINTS = {
+        "newyear": "A snowy night by the city: lit windows flicker with the music and fireworks burst on the "
+                   "song's biggest beats, with gold confetti in the air.",
+        "valentines": "Floating hearts that spin and beat with the music, pink trees and rising hearts.",
+        "easter": "Painted eggs across a spring meadow that rock with their own frequency bands, falling petals.",
+        "spring": "Cherry blossom trees on rolling hills, petals drifting down.",
+        "summer": "Green hills and full trees under a high sun; at dusk, fireflies that flash with the highs.",
+        "fall": "Orange, red and gold trees, a carpet of leaves and leaves tumbling down.",
+        "winter": "Bare trees and snowy pines, falling snow and the northern lights pulsing with the bass.",
+        "christmas": "Pines with twinkling lights that flash on the beat, presents that hop, snowmen and snow.",
+    }
+
+    def set_season(self, key):
+        if key not in themes_lib.SEASONS:
+            return
+        self.settings.season = key
+        self.season_hint.setText(self.SEASON_HINTS.get(key, ""))
+        if self.settings.scene == "seasonal" and self.settings.palette not in core.scene_palettes("seasonal", key):
+            self.settings.palette = core.scene_palettes("seasonal", key)[0]
+            self._fill_palettes()
         self._changed()
 
     def _tab_export(self):
@@ -2933,6 +2997,10 @@ class MainWindow(QMainWindow):
                            *((cb, k) for k, cb in self.spec_combos.items())):
             combo.setCurrentIndex(max(combo.findData(getattr(st, key)), 0))
         self.spec_bars.setValue(int(st.spectrum_bars))
+        self.season_combo.blockSignals(True)
+        self.season_combo.setCurrentIndex(max(0, self.season_combo.findData(st.season)))
+        self.season_combo.blockSignals(False)
+        self.season_hint.setText(self.SEASON_HINTS.get(st.season, ""))
         self._spec_custom_ui()
         self.bganim_chk.setChecked(st.bg_anim)
         self.pulse_chk.setChecked(st.text_pulse)
@@ -3418,6 +3486,9 @@ def selftest(out_path: str | None = None) -> int:
                       spectrum_layout=lay, spectrum_style="blocks" if lay == "frame" else "bars")
         img, _ = r.render(a, 19.0, st, lines)
     print("cover art and spectrum bars: ok", flush=True)
+    for season, pals in core.SEASON_PALETTES.items():
+        img, _ = r.render(a, 19.0, Settings(scene="seasonal", season=season, palette=pals[0], title="Self-test"), lines)
+    print("seasons: ok", flush=True)
     W, H = core.frame_dims(360, "wide")          # widescreen frame
     r.resize((W, H))
     st = Settings(scene="stage", frame="wide", title="Self-test", performers=perf_lib.lineup("Rock"))

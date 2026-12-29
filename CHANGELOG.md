@@ -26,6 +26,25 @@ Running from source shows "(dev)" instead.
   either kind of stacks.
 - **Scribbles:** layers of hand-drawn nonsense behind everything, at three depths and strengths, that wobble like
   hand-drawn animation and flash with the bass, mids and beat. Chalk, palette colours or the original ink.
+- **Branching Tunnel** look: race down a glowing tunnel that keeps forking. The track is read from the whole
+  song ahead of you, so it climbs as the music builds, dives when it drops, kicks on the bass and banks left
+  and right with the mids. Wall panels light up like an equalizer by frequency band; the biggest hits flash
+  deep ahead and send a ring of light rushing towards you. Vehicles drive on the floor all the way round and
+  you pass them (tail lights and all); vehicles, forks and flashes each switch on or off. Sliders for the
+  ride, spiral, speed and reactivity. Palettes Hyperdrive, Wormhole and Mainframe.
+- **Seasonal look**, with a Season picker on the Look tab and palettes for each season:
+  - New Year's: a snowy night by the city, windows flickering with the music, fireworks bursting on the
+    song's biggest beats and gold confetti
+  - Valentine's Day: floating hearts that spin and beat, pink trees, rising hearts
+  - Easter: painted eggs that rock with their own frequency bands across a meadow, falling petals
+  - Spring: cherry blossom trees and drifting petals
+  - Summer: full green trees under a high sun, or fireflies at dusk
+  - Fall: orange, red and gold trees, a carpet of leaves and leaves tumbling down
+  - Winter: bare trees and snowy pines, falling snow, northern lights pulsing with the bass
+  - Christmas: pines with twinkling lights that flash on the beat, hopping presents, snowmen, snow
+- **Weed Style** look: rows of swaying fan-leaf plants that glow with the music, drifting smoke, hazy sky.
+- **Palm Trees Miami** look: a palm-lined beach at sunset with a neon sea; palms glow at the edges with the
+  music and the waves flash on the beat.
 - **Cover art:** LyricViz reads the cover from the MP3's tags when a song loads and offers it (Look → Cover art),
   or you can choose any image. It floats in the middle instead of the lyrics (or below them) and floats, pulses,
   shakes or wobbles to the music. Outline: rainbow spectrum bars growing out of its edges (top and bottom mirrored

@@ -18,9 +18,11 @@ from PySide6.QtGui import (QColor, QFont, QFontDatabase, QFontMetricsF, QImage, 
 from . import crowd as crowd_lib
 from . import performers as performers_lib
 from . import worlds
+from . import themes
 from . import speakers as speakers_lib
 from . import speakers3d as stacks3d_lib
 from . import storm as storm_lib
+from . import tunnel as tunnel_lib
 from . import scribbles as scribble_lib
 from . import cover as cover_lib
 from . import spectrum as spectrum_lib
@@ -606,13 +608,15 @@ class GLScene:
         # Etherwave Storm
         self.storm_sky = ctx.program(vertex_shader=FS_VS, fragment_shader=storm_lib.SKY_FS.replace("{NOISE}", NOISE))
         self.rain_prog = ctx.program(vertex_shader=FS_VS, fragment_shader=storm_lib.RAIN_FS)
-        for p in (self.space_prog, self.night_prog, self.post_prog, self.storm_sky, self.rain_prog):
+        self.tunnel_prog = ctx.program(vertex_shader=FS_VS, fragment_shader=tunnel_lib.TUNNEL_FS)   # Branching Tunnel
+        for p in (self.space_prog, self.night_prog, self.post_prog, self.storm_sky, self.rain_prog, self.tunnel_prog):
             self.fs[p] = ctx.vertex_array(p, [(fs_buf, "2f", "in_pos")])
         self.hist = ctx.texture((64, HIST), 1, dtype="f2")
         self.hist.repeat_x = self.hist.repeat_y = False
         self.hist.filter = (moderngl.LINEAR, moderngl.LINEAR)
         self.cube_buf = cube_buf
         self.worlds = {}
+        self.themes = {}
         self.w = self.h = 0
         self.resize(size)
 
@@ -682,10 +686,11 @@ class GLScene:
             target = np.array([sway * 0.4, 2.0, 0], np.float32)
             roll = math.sin(t * 0.17) * 0.012 * cm
             fov = 56.0 - beat * 0.8 * kick
-        elif scene in ("mushrooms", "flowers"):
+        elif scene in ("mushrooms", "flowers", *themes.KINDS):
             sway = math.sin(t * 0.13) * 1.0 * cm
             bump = kick * (bass * 0.25 + beat * 0.1)
-            hgt, look = (2.5, 1.7) if scene == "mushrooms" else (3.4, 1.9)
+            hgt, look = {"mushrooms": (2.5, 1.7), "flowers": (3.4, 1.9), "weed": (2.6, 1.7),
+                         "miami": (2.8, 2.6)}.get(scene, (3.3, 2.1))
             eye = np.array([sway, hgt + math.sin(t * 0.21) * 0.12 * cm + bump, 34], np.float32)
             target = np.array([sway * 0.4, look, 0], np.float32)
             roll = math.sin(t * 0.17) * 0.012 * cm
@@ -707,7 +712,7 @@ class GLScene:
 
     def render(self, a: Analysis, f: int, t: float, settings: Settings, mix: float) -> bytearray:
         ctx = self.ctx
-        scene = settings.scene if settings.scene in ("synthwave", "starfield", "graveyard", "speakers", "stacks3d", "stage", "storm", *worlds.WORLDS) else "synthwave"
+        scene = settings.scene if settings.scene in ("synthwave", "starfield", "graveyard", "speakers", "stacks3d", "stage", "storm", "tunnel", *worlds.WORLDS, *themes.KINDS) else "synthwave"
         pal = PALETTES.get(settings.palette, PALETTES["Neon"])
         bass, lowmid, mid, high, level, beat = (float(x) for x in a.env[f])
         px = self.size / 1080.0
@@ -766,8 +771,12 @@ class GLScene:
             ctx.copy_framebuffer(self.hdr_fbo, self.ms_fbo)
             return self._post(settings)
 
-        sky = {"synthwave": self.sky_prog, "starfield": self.space_prog, "road": self.sky_prog,
-               "storm": self.storm_sky}.get(scene, self.night_prog)
+        sky = {"synthwave": self.sky_prog, "starfield": self.space_prog, "road": self.sky_prog, "miami": self.sky_prog,
+               "storm": self.storm_sky, "tunnel": self.tunnel_prog}.get(scene, self.night_prog)
+        tkey = themes.theme_key(settings) if scene in themes.KINDS else None
+        fw_flash = themes.ThemeWorld.flash(a, t) if tkey == "newyear" and settings.wisps else 0.0
+        if fw_flash:     # fireworks light the ground
+            amb = tuple(x + 0.25 * fw_flash * s for x, s in zip(amb, col["highlight"]))
         bolt = storm_lib.lightning(a, t) if scene == "storm" and settings.headstones else storm_lib.lightning(None, t)
         if scene == "storm":
             fl = bolt["flash"] * min(settings.bg_react, 1.5)
@@ -782,12 +791,43 @@ class GLScene:
             "flowers": (1.0, 0.07, 1.0, 0.0, (0.35, 0.22, -1.0)) if top_lum < 0.02 else
                        (0.0, 0.09, 0.0, 0.0, (0.3, 0.16, -1.0)),
         }.get(scene, (1.0, 0.075, 1.0, 0.0, (0.42, 0.2, -1.0)))
+        if tkey and themes.THEMES[tkey]["sky"]:
+            st_, mr, cr, au = themes.THEMES[tkey]["sky"]
+            if top_lum > 0.02:            # a daytime palette: a sun, no stars
+                st_, mr, cr, au = 0.0, 0.09, 0.0, 0.0
+            night_sky = (st_, mr, cr, au, (0.35, 0.22, -1.0))
         self._set(sky, u_inv_vp=np.linalg.inv(vp).T, u_cam=tuple(eye), c_top=col["sky_top"],
                   c_horizon=col["sky_horizon"], c_sun=col["sun"], c_mid=col["mid"],
                   c_high=col["highlight"] if scene == "mushrooms" else col["high"],
                   u_pulse=bass * bg, u_beat=beat * bg, u_time=t if settings.bg_anim else 0.0, u_react=1.0,
                   u_stars=night_sky[0], u_moon_r=night_sky[1], u_crater=night_sky[2], u_aurora=night_sky[3],
                   u_md=night_sky[4])
+        if scene == "tunnel":
+            rate = float(a.travel[-1]) / max(a.duration, 1e-3)
+            steady = t * rate
+            trav = (steady + (float(a.travel[f]) - steady) * min(react, 1.0)) * 0.8 * settings.speed
+            cm, kick = settings.camera_motion, settings.cam_kick
+            vp = (math.sin(t * 0.23) * 0.07 * cm + math.sin(t * 0.61) * 0.015 * cm,
+                  math.cos(t * 0.19) * 0.05 * cm - beat * 0.02 * kick)
+            fk = tunnel_lib.fork(trav, vp) if settings.headstones else (0.0, 0.0, 0.0, 0.0)
+            ups = rate * 0.8 * max(settings.speed, 0.05)
+            if getattr(self, "_tun_path_for", None) is not a:
+                tab = tunnel_lib.path_table(a)
+                if getattr(self, "tun_path", None) is None:
+                    self.tun_path = ctx.texture((tunnel_lib.PATH_W, 1), 2, dtype="f4")
+                    self.tun_path.repeat_x = self.tun_path.repeat_y = False
+                    self.tun_path.filter = (moderngl.LINEAR, moderngl.LINEAR)
+                self.tun_path.write(tab.tobytes())
+                self._tun_path_for = a
+            self.tun_path.use(1)
+            self._set(sky, u_path=1, u_curve=settings.tunnel_curve, **tunnel_lib.path_view(a, t, ups))
+            self.hist.use(0)
+            self._set(sky, u_hist=0, u_time=t, u_anim=1.0 if settings.bg_anim else 0.0, u_travel=trav,
+                      u_fa=self.w / self.h, u_bass=bass, u_beat=beat, u_level=level, u_high=high, u_react=react,
+                      u_twist=settings.tunnel_twist, c_low=col["low"], c_mid=col["mid"], c_high=col["high"],
+                      c_line=col["line"], c_hl=col["highlight"], u_vp=vp, u_fork=fk,
+                      u_fl=tunnel_lib.flashes(a, t, 1.0 if settings.wisps else 0.0),
+                      u_cars=1.0 if settings.vehicles else 0.0, u_cspeed=rate * 0.8 * settings.speed * 0.45)
         self._fs(sky)
         ctx.enable(moderngl.DEPTH_TEST)
         self.hist.use(0)
@@ -842,6 +882,30 @@ class GLScene:
                           u_light={"mushrooms": 0.4, "flowers": 1.0, "road": 0.8}[scene])
             part_col = col["line"] if scene == "mushrooms" else tuple(0.5 * x + 0.5 for x in col["sun"])
             w.render(self._set, common, settings.headstones, settings.wisps, self.ms_fbo, px, part_col)
+
+        elif scene in themes.KINDS:
+            w = self.themes.get(tkey)
+            if w is None:
+                w = self.themes[tkey] = themes.ThemeWorld(ctx, tkey, {"NOISE": NOISE, "NIGHT_LIGHT": NIGHT_LIGHT,
+                                                                     "GLOW_FS": GLOW_FS}, self.plane_vbo, self.plane_ibo)
+            cfg = themes.THEMES[tkey]
+            steady = t * float(a.travel[-1]) / max(a.duration, 1e-3)
+            trav = steady + (float(a.travel[f]) - steady) * min(react, 1.0)
+            day = top_lum > 0.02
+            amb = tuple(h * 0.8 + s * 0.2 for h, s in zip(col["sky_horizon"], col["sun"]))   # no accent tint on snow
+            if fw_flash:
+                amb = tuple(x + 0.25 * fw_flash * s for x, s in zip(amb, col["highlight"]))
+            common = dict(u_hist=0, u_scroll=trav * cfg["pace"] * settings.speed, u_react=react, u_bass=bass,
+                          u_beat=beat, u_level=level * react, u_high=high, u_mid=mid, u_time=t, u_vp=vp_gl,
+                          u_zoff=-20.0, u_cam=tuple(eye), c_low=col["low"], c_mid=col["mid"], c_high=col["high"],
+                          c_line=col["line"], c_fog=fog, c_sun=sun, c_amb=amb, c_highlight=col["highlight"],
+                          u_moon_dir=(0.35, 0.6 if day else 0.45, -1.0), u_t=t, u_mist=cfg["mist"] * (0.35 if day else 1.0),
+                          u_fog=cfg["fog"] * (0.55 if day else 1.15), u_light=0.95 if day else 0.55)
+            w.render(self._set, common, settings.headstones, settings.wisps, self.ms_fbo, px, col, a, t,
+                     settings.speed)
+
+        elif scene == "tunnel":
+            pass                         # drawn whole by its full-screen pass above
 
         else:  # graveyard
             steady = t * float(a.travel[-1]) / max(a.duration, 1e-3)
